@@ -1,0 +1,23 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/Build/
+/Builds/
+/Capturas/
+/MemoryCaptures/
+*.csproj
+*.sln
+*.slnx
+*.blend1
+.vs/
+.idea/
+.vscode/
+.DS_Store
+.claude/settings.local.json
+__pycache__/
+
+# Escenas temporales de las pruebas de juego
+/Assets/InitTestScene*
+compilar.log

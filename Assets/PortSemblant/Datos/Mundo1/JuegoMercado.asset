@@ -1,0 +1,223 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9ee960bf64e404803a203688609deadc, type: 3}
+  m_Name: JuegoMercado
+  m_EditorClassIdentifier: PortSemblant.Runtime::PortSemblant.Mercado.DatosJuegoMercado
+  dibujos:
+  - idDibujo: gaviota
+    icono: gaviota
+    modoSuelto: 0
+    actoAparicion: 1
+    esOpcional: 0
+    esAmbiguo: 0
+    demandasQueAtrae:
+    - cesta-mar
+    posicionOrigen: {x: -2.8, y: 0.92, z: 6.8}
+    rutaViento: []
+  - idDibujo: sarten
+    icono: sarten
+    modoSuelto: 0
+    actoAparicion: 2
+    esOpcional: 0
+    esAmbiguo: 0
+    demandasQueAtrae:
+    - frito
+    posicionOrigen: {x: -3.6, y: 1.02, z: 24.6}
+    rutaViento: []
+  - idDibujo: bloque
+    icono: bloque
+    modoSuelto: 1
+    actoAparicion: 2
+    esOpcional: 0
+    esAmbiguo: 0
+    demandasQueAtrae:
+    - hielo
+    posicionOrigen: {x: 2.5, y: 1.15, z: 24.5}
+    rutaViento:
+    - {x: 2.5, y: 1.15, z: 24.5}
+    - {x: 0.5, y: 1.24, z: 31.4}
+    - {x: -2.1, y: 1.15, z: 33.4}
+    - {x: -0.1, y: 1.24, z: 25.4}
+  - idDibujo: pez
+    icono: pez
+    modoSuelto: 0
+    actoAparicion: 3
+    esOpcional: 0
+    esAmbiguo: 1
+    demandasQueAtrae:
+    - frito
+    - vivo
+    - seco-seca
+    - seco-pesca
+    posicionOrigen: {x: 0, y: 1.02, z: 22.8}
+    rutaViento: []
+  - idDibujo: pescado-en-agua
+    icono: pescado-en-agua
+    modoSuelto: 2
+    actoAparicion: 3
+    esOpcional: 0
+    esAmbiguo: 0
+    demandasQueAtrae:
+    - vivo
+    posicionOrigen: {x: 7.1, y: 1.02, z: 14.6}
+    rutaViento: []
+  - idDibujo: pescado-tendido
+    icono: pescado-tendido
+    modoSuelto: 0
+    actoAparicion: 3
+    esOpcional: 0
+    esAmbiguo: 0
+    demandasQueAtrae:
+    - seco-seca
+    posicionOrigen: {x: -7.1, y: 1.02, z: 14.6}
+    rutaViento: []
+  - idDibujo: pez-salto
+    icono: pez-salto
+    modoSuelto: 1
+    actoAparicion: 3
+    esOpcional: 0
+    esAmbiguo: 0
+    demandasQueAtrae:
+    - seco-pesca
+    posicionOrigen: {x: 2.5, y: 1.18, z: 13.4}
+    rutaViento:
+    - {x: 2.5, y: 1.18, z: 13.4}
+    - {x: -2.5, y: 1.18, z: 13.4}
+    - {x: -2.1, y: 1.18, z: 16.6}
+    - {x: 2.1, y: 1.18, z: 16.6}
+  - idDibujo: franjas
+    icono: franjas
+    modoSuelto: 0
+    actoAparicion: 2
+    esOpcional: 1
+    esAmbiguo: 0
+    demandasQueAtrae:
+    - toldos
+    posicionOrigen: {x: -3.4, y: 1.02, z: 37.8}
+    rutaViento: []
+  aciertos:
+  - idDibujo: gaviota
+    idSigno: umbral-cestas
+    idCosa: gaviotas-del-mar
+    idPersona: quien-recoge-cestas
+    idForma: gaviota
+    idDemandaNecesaria: cesta-mar
+  - idDibujo: sarten
+    idSigno: frito
+    idCosa: pescado-frito
+    idPersona: quien-frie
+    idForma: sarten
+    idDemandaNecesaria: frito
+  - idDibujo: bloque
+    idSigno: hielo
+    idCosa: hielo-en-bloque
+    idPersona: quien-vende-hielo
+    idForma: bloque
+    idDemandaNecesaria: hielo
+  - idDibujo: pescado-en-agua
+    idSigno: vivo
+    idCosa: pescado-vivo
+    idPersona: quien-lo-trae-vivo
+    idForma: pescado-en-agua
+    idDemandaNecesaria: vivo
+  - idDibujo: pescado-tendido
+    idSigno: seco
+    idCosa: pescado-seco
+    idPersona: quien-seca
+    idForma: pescado-tendido
+    idDemandaNecesaria: seco-seca
+  - idDibujo: pez-salto
+    idSigno: seco
+    idCosa: pescado-seco
+    idPersona: quien-pesca
+    idForma: pez-salto
+    idDemandaNecesaria: seco-pesca
+  - idDibujo: franjas
+    idSigno: toldos
+    idCosa: lona-de-sombra
+    idPersona: quien-tiende-toldo
+    idForma: franjas
+    idDemandaNecesaria: toldos
+  demandas:
+  - idDemanda: cesta-mar
+    icono: gaviota
+    idSignoQueSatisface: umbral-cestas
+    idPersonaRequerida: quien-recoge-cestas
+    claveVozIgual: mercado.voz.cesta_igual
+    idsPuestosElegibles:
+    - umbral-cestas
+    - umbral-cesta-vacia
+  - idDemanda: frito
+    icono: sarten
+    idSignoQueSatisface: frito
+    idPersonaRequerida: quien-frie
+    claveVozIgual: mercado.voz.frito_igual
+    idsPuestosElegibles:
+    - frito
+    - hielo
+    - vivo
+    - seco
+  - idDemanda: hielo
+    icono: bloque
+    idSignoQueSatisface: hielo
+    idPersonaRequerida: quien-vende-hielo
+    claveVozIgual: mercado.voz.hielo_igual
+    idsPuestosElegibles:
+    - frito
+    - hielo
+    - vivo
+    - seco
+  - idDemanda: vivo
+    icono: pescado-en-agua
+    idSignoQueSatisface: vivo
+    idPersonaRequerida: quien-lo-trae-vivo
+    claveVozIgual: mercado.voz.pescado_igual
+    idsPuestosElegibles:
+    - frito
+    - hielo
+    - vivo
+    - seco
+  - idDemanda: seco-seca
+    icono: pescado-tendido
+    idSignoQueSatisface: seco
+    idPersonaRequerida: quien-seca
+    claveVozIgual: mercado.voz.pescado_igual
+    idsPuestosElegibles:
+    - frito
+    - hielo
+    - vivo
+    - seco
+  - idDemanda: seco-pesca
+    icono: pez-salto
+    idSignoQueSatisface: seco
+    idPersonaRequerida: quien-pesca
+    claveVozIgual: mercado.voz.pescado_igual
+    idsPuestosElegibles:
+    - frito
+    - hielo
+    - vivo
+    - seco
+  - idDemanda: toldos
+    icono: franjas
+    idSignoQueSatisface: toldos
+    idPersonaRequerida: quien-tiende-toldo
+    claveVozIgual: mercado.voz.pescado_igual
+    idsPuestosElegibles:
+    - toldos
+  puestosPrincipales:
+  - frito
+  - hielo
+  - vivo
+  - seco
+  idUmbral: umbral-cestas
+  idPuestoDobleUso: seco
+  idPuestoOpcional: toldos
