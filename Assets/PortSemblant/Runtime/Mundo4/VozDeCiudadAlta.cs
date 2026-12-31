@@ -154,6 +154,17 @@ namespace PortSemblant.Mundo4
             return false;
         }
 
+        static readonly int IdValor = Shader.PropertyToID("_Valor");
+        static readonly int IdColorPropio = Shader.PropertyToID("_ColorPropio");
+
+        bool destinoSueloMuestreado;
+        Vector3 posDestinoMuestreada;
+        bool asentadaEnDestino;
+        bool matAroTieneValor;
+        bool aroVisualInicializado;
+        EstadoVozHabitante ultimoEstadoAro;
+        bool ultimoAltoContrasteAro;
+
         public void ActualizarMovimiento(
             float dt,
             IReadOnlyList<Vector3> rastroFigura,
@@ -165,6 +176,7 @@ namespace PortSemblant.Mundo4
 
             if (tiempoRechazo > 0f)
             {
+                asentadaEnDestino = false;
                 tiempoRechazo = Mathf.Max(0f, tiempoRechazo - dt);
                 Vector3 mirar = objetivoRechazo ? objetivoRechazo.position : (figura ? figura.position : raizHabitante.position + raizHabitante.forward);
                 Vector3 dir = mirar - raizHabitante.position;
@@ -179,28 +191,47 @@ namespace PortSemblant.Mundo4
 
             if (estadoActual == EstadoVozHabitante.Siguiendo && figura)
             {
+                asentadaEnDestino = false;
+                destinoSueloMuestreado = false;
                 Vector3 meta = CalcularPuntoEnFila(rastroFigura, indiceEnFila, figura);
                 MoverHacia(meta, VelocidadCaminar, dt, reducir);
             }
             else if (estadoActual == EstadoVozHabitante.SosteniendoEnDestino)
             {
-                Vector3 meta = posDestinoSostener;
-                meta.y = PintorSueloCiudadAlta.MuestrearAlturaSuelo(meta.x, meta.z);
-                if (Vector3.Distance(raizHabitante.position, meta) > 0.14f)
+                if (!destinoSueloMuestreado ||
+                    Mathf.Abs(posDestinoMuestreada.x - posDestinoSostener.x) > 0.001f ||
+                    Mathf.Abs(posDestinoMuestreada.z - posDestinoSostener.z) > 0.001f)
                 {
-                    MoverHacia(meta, VelocidadAsentar, dt, reducir);
+                    posDestinoMuestreada = posDestinoSostener;
+                    posDestinoMuestreada.y = PintorSueloCiudadAlta.MuestrearAlturaSuelo(posDestinoMuestreada.x, posDestinoMuestreada.z);
+                    destinoSueloMuestreado = true;
+                    asentadaEnDestino = false;
                 }
-                else
+
+                if (!asentadaEnDestino)
                 {
-                    raizHabitante.rotation = Quaternion.Slerp(raizHabitante.rotation, rotDestinoSostener, Mathf.Clamp01(dt * 5f));
+                    Vector3 meta = posDestinoMuestreada;
+                    if ((raizHabitante.position - meta).sqrMagnitude > 0.14f * 0.14f)
+                    {
+                        MoverHacia(meta, VelocidadAsentar, dt, reducir);
+                    }
+                    else if (Quaternion.Angle(raizHabitante.rotation, rotDestinoSostener) > 0.25f)
+                    {
+                        raizHabitante.rotation = Quaternion.Slerp(raizHabitante.rotation, rotDestinoSostener, Mathf.Clamp01(dt * 5f));
+                    }
+                    else
+                    {
+                        raizHabitante.rotation = rotDestinoSostener;
+                        asentadaEnDestino = true;
+                    }
                 }
             }
             else if (estadoActual == EstadoVozHabitante.Esperando && figura && tiempoRechazo <= 0f)
             {
-                float dFig = Vector3.Distance(raizHabitante.position, figura.position);
-                if (dFig < 6.5f)
+                asentadaEnDestino = false;
+                Vector3 hacia = figura.position - raizHabitante.position;
+                if (hacia.sqrMagnitude < 6.5f * 6.5f)
                 {
-                    Vector3 hacia = figura.position - raizHabitante.position;
                     hacia.y = 0f;
                     if (hacia.sqrMagnitude > 0.01f)
                         raizHabitante.rotation = Quaternion.Slerp(
@@ -282,9 +313,10 @@ namespace PortSemblant.Mundo4
             if (sh)
             {
                 matAroTinta = new Material(sh) { name = "M4_AroVoz_" + idPersona };
-                if (matAroTinta.HasProperty("_Valor")) matAroTinta.SetFloat("_Valor", 0.12f);
-                if (matAroTinta.HasProperty("_ColorPropio"))
-                    matAroTinta.SetColor("_ColorPropio", new Color(0.10f, 0.10f, 0.14f, 0.92f));
+                matAroTieneValor = matAroTinta.HasProperty(IdValor);
+                if (matAroTieneValor) matAroTinta.SetFloat(IdValor, 0.12f);
+                if (matAroTinta.HasProperty(IdColorPropio))
+                    matAroTinta.SetColor(IdColorPropio, new Color(0.10f, 0.10f, 0.14f, 0.92f));
             }
 
             aroSuelo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -304,21 +336,27 @@ namespace PortSemblant.Mundo4
         {
             if (!aroSuelo || !matAroTinta) return;
             bool alto = OpcionesDelJuego.Contraste == ContrasteDeTinta.Alto;
+            if (aroVisualInicializado && estadoActual == ultimoEstadoAro && alto == ultimoAltoContrasteAro)
+                return;
+            aroVisualInicializado = true;
+            ultimoEstadoAro = estadoActual;
+            ultimoAltoContrasteAro = alto;
+
             if (estadoActual == EstadoVozHabitante.Esperando)
             {
-                aroSuelo.SetActive(true);
+                if (!aroSuelo.activeSelf) aroSuelo.SetActive(true);
                 aroSuelo.transform.localScale = new Vector3(0.56f, 0.008f, 0.56f);
-                if (matAroTinta.HasProperty("_Valor")) matAroTinta.SetFloat("_Valor", alto ? 0.14f : 0.44f);
+                if (matAroTieneValor) matAroTinta.SetFloat(IdValor, alto ? 0.14f : 0.44f);
             }
             else if (estadoActual == EstadoVozHabitante.Siguiendo)
             {
-                aroSuelo.SetActive(true);
+                if (!aroSuelo.activeSelf) aroSuelo.SetActive(true);
                 aroSuelo.transform.localScale = new Vector3(0.64f, 0.008f, 0.64f);
-                if (matAroTinta.HasProperty("_Valor")) matAroTinta.SetFloat("_Valor", alto ? 0.08f : 0.28f);
+                if (matAroTieneValor) matAroTinta.SetFloat(IdValor, alto ? 0.08f : 0.28f);
             }
             else
             {
-                aroSuelo.SetActive(false);
+                if (aroSuelo.activeSelf) aroSuelo.SetActive(false);
             }
         }
     }

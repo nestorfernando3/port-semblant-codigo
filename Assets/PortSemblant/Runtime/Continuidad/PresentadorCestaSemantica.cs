@@ -40,7 +40,7 @@ namespace PortSemblant.Continuidad
         EsqueletoPersonaje esqueleto;
         CargaVisualCesta visualCarga;
         MenuDePartida menuCache;
-        bool menuBuscado;
+        float siguienteBusquedaMenu;
 
         // Instantánea de la presentación previa para restaurar sin alterar guardado, idPersona ni gestos espontáneos.
         bool instantaneaGuardada;
@@ -1869,8 +1869,8 @@ namespace PortSemblant.Continuidad
         MenuDePartida ObtenerMenu()
         {
             if (menuCache) return menuCache;
-            if (menuBuscado) return null;
-            menuBuscado = true;
+            if (Time.unscaledTime < siguienteBusquedaMenu) return null;
+            siguienteBusquedaMenu = Time.unscaledTime + 0.5f;
             menuCache = FindAnyObjectByType<MenuDePartida>();
             return menuCache;
         }

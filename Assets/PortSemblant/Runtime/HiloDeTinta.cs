@@ -29,6 +29,7 @@ namespace PortSemblant
         MaterialPropertyBlock bloquePropiedades;
         Vector3[] actual, previo;
         Vector3[] puntosMarcoBuffer;
+        readonly Vector3[] esquinasMarco = new Vector3[5];
         float resto, reloj;
         Vector3? anclaExterna;
         Vector3? atraccionPunta;
@@ -392,19 +393,24 @@ namespace PortSemblant
                 puntosMarcoBuffer[i] = p;
             }
 
-            Vector3[] esquinas = { e0, e1, e2, e3, e4 };
+            esquinasMarco[0] = e0;
+            esquinasMarco[1] = e1;
+            esquinasMarco[2] = e2;
+            esquinasMarco[3] = e3;
+            esquinasMarco[4] = e4;
+            Vector3 arribaMarco = rotacionMarco * Vector3.up;
             int idx = 4;
             for (int lado = 0; lado < 4; lado++)
             {
-                int muestras = 6;
+                const int muestras = 6;
                 for (int k = 1; k <= muestras; k++)
                 {
                     float u = (float)k / muestras;
-                    Vector3 p = Vector3.Lerp(esquinas[lado], esquinas[lado + 1], u);
+                    Vector3 p = Vector3.Lerp(esquinasMarco[lado], esquinasMarco[lado + 1], u);
                     if (amp > 0f)
                     {
                         float n = (Mathf.PerlinNoise(idx * 0.7f + pasoT, 1.9f) - 0.5f) * amp;
-                        p += (rotacionMarco * Vector3.up) * n;
+                        p += arribaMarco * n;
                     }
                     puntosMarcoBuffer[idx++] = p;
                 }
@@ -581,48 +587,52 @@ namespace PortSemblant
             resto = Mathf.Min(resto + dt, 0.1f);
             for (; resto >= Paso; resto -= Paso) Avanzar();
             actual[0] = transform.position;
-            AplicarTemblorOGrosorCercania();
-            linea.SetPositions(puntosDibujo ?? actual);
+            Vector3[] salida = AplicarTemblorOGrosorCercania();
+            linea.SetPositions(salida);
         }
 
         Vector3[] puntosDibujo;
 
-        void AplicarTemblorOGrosorCercania()
+        Vector3[] AplicarTemblorOGrosorCercania()
         {
+            bool reducir = OpcionesDelJuego.ReducirMovimiento;
+            float factorGrosor = atraccionPunta.HasValue ? 1.22f : 1f;
+            if (temblorCercania <= 0.01f)
+            {
+                ActualizarGrosorPunta(factorGrosor);
+                return actual;
+            }
+
+            if (reducir)
+            {
+                factorGrosor = Mathf.Max(factorGrosor, Mathf.Lerp(1.25f, 2.55f, temblorCercania));
+                ActualizarGrosorPunta(factorGrosor);
+                return actual;
+            }
+
             if (puntosDibujo == null || puntosDibujo.Length != puntos)
                 puntosDibujo = new Vector3[puntos];
             System.Array.Copy(actual, puntosDibujo, puntos);
 
-            bool reducir = OpcionesDelJuego.ReducirMovimiento;
-            float factorGrosor = 1f;
-            if (atraccionPunta.HasValue)
-                factorGrosor = 1.22f;
-            if (temblorCercania > 0.01f)
+            float freq = Mathf.Lerp(24f, 44f, temblorCercania);
+            float amp = Mathf.Lerp(0.018f, 0.072f, temblorCercania);
+            Vector3 lado = RaizFigura.right;
+            lado.y = 0f;
+            if (lado.sqrMagnitude < 0.001f) lado = Vector3.right;
+            lado.Normalize();
+            float tiempoAhora = Time.time;
+            float invN = 1f / (puntos - 1);
+            for (int i = 1; i < puntos; i++)
             {
-                if (reducir)
-                {
-                    factorGrosor = Mathf.Max(factorGrosor, Mathf.Lerp(1.25f, 2.55f, temblorCercania));
-                }
-                else
-                {
-                    float freq = Mathf.Lerp(24f, 44f, temblorCercania);
-                    float amp = Mathf.Lerp(0.018f, 0.072f, temblorCercania);
-                    Vector3 lado = RaizFigura.right;
-                    lado.y = 0f;
-                    if (lado.sqrMagnitude < 0.001f) lado = Vector3.right;
-                    lado.Normalize();
-                    for (int i = 1; i < puntos; i++)
-                    {
-                        float u = (float)i / (puntos - 1);
-                        if (u < 0.45f) continue;
-                        float peso = Mathf.Pow((u - 0.45f) / 0.55f, 1.4f);
-                        float s1 = Mathf.Sin(Time.time * freq + i * 1.9f);
-                        float s2 = Mathf.Cos(Time.time * (freq * 1.37f) + i * 2.3f);
-                        puntosDibujo[i] += (lado * s1 + Vector3.up * (s2 * 0.75f)) * (amp * peso);
-                    }
-                }
+                float u = i * invN;
+                if (u < 0.45f) continue;
+                float peso = Mathf.Pow((u - 0.45f) / 0.55f, 1.4f);
+                float s1 = Mathf.Sin(tiempoAhora * freq + i * 1.9f);
+                float s2 = Mathf.Cos(tiempoAhora * (freq * 1.37f) + i * 2.3f);
+                puntosDibujo[i] += (lado * s1 + Vector3.up * (s2 * 0.75f)) * (amp * peso);
             }
             ActualizarGrosorPunta(factorGrosor);
+            return puntosDibujo;
         }
 
         void ActualizarGrosorPunta(float factorPunta)
@@ -741,14 +751,24 @@ namespace PortSemblant
             Vector3 posMano = transform.position;
             float tramoEfectivo = tramo * Mathf.Lerp(1f, 0.04f, factorRecogida);
             float paso2 = Paso * Paso;
+            float invN = 1f / (puntos - 1);
+            bool tieneViento = vientoEfectivo > 0f || rafaga > 0f;
             for (int i = 1; i < puntos; i++)
             {
-                float u = (float)i / (puntos - 1);
-                float n = Mathf.Sin(reloj * 1.9f + i * 0.37f) * 0.32f + Mathf.Cos(reloj * 1.15f - i * 0.23f) * 0.18f;
-                float m = Mathf.Cos(reloj * 2.2f + i * 0.41f + 1.3f) * 0.30f + Mathf.Sin(reloj * 1.35f + i * 0.19f) * 0.15f;
-                Vector3 fuerza = afuera * (vientoEfectivo * (0.90f + n * 0.85f))
-                               + Vector3.up * (-pesoActual + m * rafaga * 0.50f)
-                               + delante * (vientoEfectivo * (-0.28f + n * 0.45f));
+                float u = i * invN;
+                Vector3 fuerza;
+                if (tieneViento)
+                {
+                    float n = Mathf.Sin(reloj * 1.9f + i * 0.37f) * 0.32f + Mathf.Cos(reloj * 1.15f - i * 0.23f) * 0.18f;
+                    float m = Mathf.Cos(reloj * 2.2f + i * 0.41f + 1.3f) * 0.30f + Mathf.Sin(reloj * 1.35f + i * 0.19f) * 0.15f;
+                    fuerza = afuera * (vientoEfectivo * (0.90f + n * 0.85f))
+                           + Vector3.up * (-pesoActual + m * rafaga * 0.50f)
+                           + delante * (vientoEfectivo * (-0.28f + n * 0.45f));
+                }
+                else
+                {
+                    fuerza = new Vector3(0f, -pesoActual, 0f);
+                }
 
                 if (reducir && actual[i].y <= suelo + 0.002f && fuerza.y < 0f)
                     fuerza.y = 0f;

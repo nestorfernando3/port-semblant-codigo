@@ -638,9 +638,9 @@ namespace PortSemblant.Personajes
         public static void AplicarIKSaludoNina(EsqueletoPersonaje esqueleto, Transform raizNina, float faseSaludo, bool reducirMovimiento = false)
         {
             if (esqueleto == null || !raizNina) return;
-            Transform brazo = esqueleto.ObtenerTransform("Brazo.D");
-            Transform antebrazo = esqueleto.ObtenerTransform("Antebrazo.D");
-            Transform mano = esqueleto.ObtenerTransform("Mano.D");
+            Transform brazo = esqueleto.BrazoD;
+            Transform antebrazo = esqueleto.AntebrazoD;
+            Transform mano = esqueleto.ManoD;
             if (!brazo || !antebrazo || !mano) return;
 
             float vaiven = reducirMovimiento ? 0f : Mathf.Sin(faseSaludo * 4.2f) * 0.08f;

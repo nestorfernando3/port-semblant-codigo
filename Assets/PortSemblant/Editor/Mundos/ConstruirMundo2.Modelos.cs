@@ -205,11 +205,9 @@ namespace PortSemblant.Edicion.Mundos
             if (!shader) throw new InvalidOperationException("Falta el shader " + ConstruirModelos.ShaderGrisalla);
 
             var m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!m)
-            {
-                m = new Material(shader);
-                AssetDatabase.CreateAsset(m, ruta);
-            }
+            if (m) return m;
+            m = new Material(shader);
+            AssetDatabase.CreateAsset(m, ruta);
             m.shader = shader;
             m.SetFloat("_Valor", valor);
             m.SetFloat("_Deriva", 0f);
@@ -260,6 +258,9 @@ namespace PortSemblant.Edicion.Mundos
 
         static GameObject CrearPrefabM2(FichaModeloM2 ficha)
         {
+            GameObject existente = AssetDatabase.LoadAssetAtPath<GameObject>(ficha.RutaPrefab);
+            if (existente) return existente;
+
             GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>(ficha.RutaFbx);
             if (!fbx) throw new InvalidOperationException("No se pudo cargar " + ficha.RutaFbx);
 

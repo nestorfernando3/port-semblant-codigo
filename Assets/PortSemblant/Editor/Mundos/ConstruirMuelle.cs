@@ -52,8 +52,8 @@ namespace PortSemblant.Edicion.Mundos
             Transform raiz = new GameObject("Muelle").transform;
 
             // Marea alta previa al amanecer (superficie en y = -0,78), identica al Regreso para que principio y final rimen.
-            MaterialesBase.Caja("Mar", raiz, 0f, AlturaAguaPreAmanecer - 0.5f, -60f, 420f, 1f, 420f, m.Mar);
-            MaterialesBase.Caja("Explanada", raiz, 0f, -1.5f, -8f, 64f, 3f, 36f, m.Claro);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Mar", raiz, 0f, AlturaAguaPreAmanecer - 0.5f, -60f, 420f, 1f, 420f, m.Mar));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Explanada", raiz, 0f, -1.5f, -8f, 64f, 3f, 36f, m.Claro));
 
             // Embarcadero en 9 modulos de 4 m (z = -61..-25), cara superior exacta en y = 0.
             // Cada modulo conserva «Embarcadero» en su nombre para que PasosFigura detecte madera.
@@ -62,8 +62,8 @@ namespace PortSemblant.Edicion.Mundos
             {
                 float z = -59f + i * 4f;
                 FabricaDeModelos.TablonesEmbarcadero(embarcadero, new Vector3(0f, -0.6f, z), $"Embarcadero_Tablones_{i}");
-                FabricaDeModelos.Pilote(embarcadero, new Vector3(-2.42f, -2.62f, z), i * 47f);
-                FabricaDeModelos.Pilote(embarcadero, new Vector3(2.42f, -2.62f, z), -i * 53f + 30f);
+                FabricaDeModelos.Pilote(embarcadero, new Vector3(-2.42f, -2.62f, z), i * 47f, conColision: false);
+                FabricaDeModelos.Pilote(embarcadero, new Vector3(2.42f, -2.62f, z), -i * 53f + 30f, conColision: false);
             }
 
             // Barandas invisibles: la figura no debe caer al mar.
@@ -127,7 +127,7 @@ namespace PortSemblant.Edicion.Mundos
             ConstruirRelevoCotidianoMuelle(raiz);
 
             // La ciudad descansa sobre un cuerpo tendido: las colinas sustituyen los bloques provisionales de casas.
-            MaterialesBase.Caja("Terreno", raiz, 0f, -1.6f, 152f, 420f, 3f, 212f, m.Claro);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Terreno", raiz, 0f, -1.6f, 152f, 420f, 3f, 212f, m.Claro, colision: false));
             FabricaDeModelos.ColinasDeFondo(raiz, new Vector3(0f, 0f, 264f));
 
             Transform encuadres = MaterialesBase.Contenedor("Encuadres", raiz);
@@ -408,22 +408,9 @@ namespace PortSemblant.Edicion.Mundos
                 string ruta = AssetDatabase.GUIDToAssetPath(guids[i]);
                 var imp = AssetImporter.GetAtPath(ruta) as AudioImporter;
                 if (!imp) continue;
-                var aj = imp.defaultSampleSettings;
-                bool cambia = !imp.forceToMono
-                    || imp.loadInBackground
-                    || aj.loadType != AudioClipLoadType.DecompressOnLoad
-                    || aj.compressionFormat != AudioCompressionFormat.PCM
-                    || aj.sampleRateSetting != AudioSampleRateSetting.PreserveSampleRate
-                    || !aj.preloadAudioData;
-                if (!cambia) continue;
-                imp.forceToMono = true;
-                imp.loadInBackground = false;
-                aj.loadType = AudioClipLoadType.DecompressOnLoad;
-                aj.compressionFormat = AudioCompressionFormat.PCM;
-                aj.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
-                aj.preloadAudioData = true;
-                imp.defaultSampleSettings = aj;
-                imp.SaveAndReimport();
+                if (ImportadorDePeso43.TryObtenerPerfilAudio(ruta, out ImportadorDePeso43.PerfilAudio perfil)
+                    && ImportadorDePeso43.AplicarPerfilAudio(imp, perfil))
+                    imp.SaveAndReimport();
             }
         }
 

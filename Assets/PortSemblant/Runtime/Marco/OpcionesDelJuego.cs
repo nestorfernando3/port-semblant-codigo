@@ -26,6 +26,13 @@ namespace PortSemblant.Marco
         Ninguna = 2,
     }
 
+    public enum LimiteFotogramas
+    {
+        Sesenta = 0,
+        Treinta = 1,
+        Pantalla = 2,
+    }
+
     [Serializable]
     public sealed class DatosDeOpciones
     {
@@ -52,6 +59,7 @@ namespace PortSemblant.Marco
         public bool pantallaCompleta;
         public int anchoResolucion = 1600;
         public int altoResolucion = 900;
+        public int limiteFotogramas;
         public List<AsignacionControl> controles = new();
 
         public void Normalizar()
@@ -68,6 +76,7 @@ namespace PortSemblant.Marco
             ayudaMercado = Mathf.Clamp(ayudaMercado, 0, 2);
             if (anchoResolucion < 800) anchoResolucion = 1600;
             if (altoResolucion < 600) altoResolucion = 900;
+            if (limiteFotogramas < 0 || limiteFotogramas > 2) limiteFotogramas = 0;
             controles ??= new List<AsignacionControl>();
         }
     }
@@ -257,6 +266,8 @@ namespace PortSemblant.Marco
         public static bool PantallaCompleta => actuales.pantallaCompleta;
         public static int AnchoResolucion => actuales.anchoResolucion;
         public static int AltoResolucion => actuales.altoResolucion;
+        public static LimiteFotogramas LimiteDeFotogramas =>
+            (LimiteFotogramas)(actuales.limiteFotogramas is >= 0 and <= 2 ? actuales.limiteFotogramas : 0);
 
         public static float EscalaTexto => TamanoDeLetra switch
         {
@@ -445,6 +456,16 @@ namespace PortSemblant.Marco
             AlCambiar?.Invoke();
         }
 
+        public static void FijarLimiteFotogramas(LimiteFotogramas limite, bool guardar = true)
+        {
+            AsegurarInicializado();
+            int valor = (int)limite;
+            actuales.limiteFotogramas = valor is >= 0 and <= 2 ? valor : 0;
+            RitmoDeFotogramas.AplicarDesdeOpciones();
+            if (guardar) Guardar();
+            AlCambiar?.Invoke();
+        }
+
         public static ResultadoReasignacion ReasignarControl(
             AccionControl accion, DispositivoControl dispositivo, string ruta, bool guardar = true)
         {
@@ -501,6 +522,7 @@ namespace PortSemblant.Marco
             TextosDelJuego.IdiomaActual = Idioma;
             MezcladorDeVolumen.Aplicar(actuales.volumenGeneral, actuales.volumenAmbiente, actuales.volumenVoces, actuales.volumenSimulacro, actuales.volumenMusica);
             AplicarAjustesVisualesDeShader();
+            RitmoDeFotogramas.AplicarDesdeOpciones();
             if (aplicarPantalla) AplicarPantalla();
             AlCambiarControles?.Invoke();
             AlCambiar?.Invoke();

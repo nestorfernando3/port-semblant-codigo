@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PortSemblant.Edicion.Mundos
 {
@@ -112,6 +113,7 @@ namespace PortSemblant.Edicion.Mundos
                 Transform barra = MaterialesBase.Caja(sx < 0f ? "TiranteIzq" : "TiranteDer", padre,
                     (a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f, 0.036f, largo, 0.036f, hierro, false);
                 barra.localRotation = Quaternion.FromToRotation(Vector3.up, diff / largo);
+                barra.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
         }
 
@@ -407,6 +409,11 @@ namespace PortSemblant.Edicion.Mundos
         {
             string ruta = CarpetaMallasM5 + nombreAsset + ".asset";
             var previa = AssetDatabase.LoadAssetAtPath<Mesh>(ruta);
+            if (previa && previa.vertexCount > 0 && previa.isReadable)
+            {
+                UnityEngine.Object.DestroyImmediate(nueva);
+                return previa;
+            }
             if (!previa)
             {
                 AssetDatabase.CreateAsset(nueva, ruta);

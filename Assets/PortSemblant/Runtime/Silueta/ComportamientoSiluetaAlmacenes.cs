@@ -48,8 +48,30 @@ namespace PortSemblant.Silueta
             DuracionSecado = Mathf.Max(0.1f, duracionSecado);
         }
 
+        HuellaImpresaSilueta(
+            int indice,
+            string idMancha,
+            Vector3 posicion,
+            Vector3 direccionNormalizada,
+            float anguloGrados,
+            float pasoEntreHuellas,
+            float edad,
+            float duracionSecado)
+        {
+            Indice = indice;
+            IdMancha = idMancha;
+            Posicion = posicion;
+            Direccion = direccionNormalizada;
+            AnguloGrados = anguloGrados;
+            EscalaUniforme = 1f;
+            DesvioLateral = 0f;
+            PasoEntreHuellas = pasoEntreHuellas;
+            Edad = Mathf.Max(0f, edad);
+            DuracionSecado = duracionSecado;
+        }
+
         public HuellaImpresaSilueta ConEdad(float nuevaEdad) =>
-            new(Indice, IdMancha, Posicion, Direccion, PasoEntreHuellas, nuevaEdad, DuracionSecado);
+            new(Indice, IdMancha, Posicion, Direccion, AnguloGrados, PasoEntreHuellas, nuevaEdad, DuracionSecado);
     }
 
     /// <summary>

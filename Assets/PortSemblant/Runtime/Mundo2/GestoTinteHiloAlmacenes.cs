@@ -82,7 +82,6 @@ namespace PortSemblant.Mundo2
 
         void Awake()
         {
-            ReconstruirAcciones();
         }
 
         void OnEnable()
@@ -371,12 +370,16 @@ namespace PortSemblant.Mundo2
             }
         }
 
+        readonly Gradient gradVelo = new();
+        readonly GradientColorKey[] coloresVelo = new GradientColorKey[3];
+        readonly GradientAlphaKey[] alfasVelo = new GradientAlphaKey[4];
+
         void ActualizarVeloSobreHilo()
         {
             if (!EstaTenido)
             {
-                if (veloTinte) veloTinte.enabled = false;
-                if (gotaPunta) gotaPunta.gameObject.SetActive(false);
+                if (veloTinte && veloTinte.enabled) veloTinte.enabled = false;
+                if (gotaPunta && gotaPunta.gameObject.activeSelf) gotaPunta.gameObject.SetActive(false);
                 return;
             }
 
@@ -403,32 +406,28 @@ namespace PortSemblant.Mundo2
                 Mathf.Clamp01(colorActivo.b * 1.32f),
                 1.0f * intensidad);
 
-            var grad = new Gradient();
-            grad.SetKeys(
-                new[]
-                {
-                    new GradientColorKey(cBase, 0f),
-                    new GradientColorKey(cMedio, 0.30f),
-                    new GradientColorKey(cPunta, 1f),
-                },
-                new[]
-                {
-                    new GradientAlphaKey(cBase.a, 0f),
-                    new GradientAlphaKey(cMedio.a, 0.22f),
-                    new GradientAlphaKey(cPunta.a, 0.90f),
-                    new GradientAlphaKey(0.85f * intensidad, 1f),
-                });
+            coloresVelo[0] = new GradientColorKey(cBase, 0f);
+            coloresVelo[1] = new GradientColorKey(cMedio, 0.30f);
+            coloresVelo[2] = new GradientColorKey(cPunta, 1f);
+            alfasVelo[0] = new GradientAlphaKey(cBase.a, 0f);
+            alfasVelo[1] = new GradientAlphaKey(cMedio.a, 0.22f);
+            alfasVelo[2] = new GradientAlphaKey(cPunta.a, 0.90f);
+            alfasVelo[3] = new GradientAlphaKey(0.85f * intensidad, 1f);
+            gradVelo.SetKeys(coloresVelo, alfasVelo);
 
-            veloTinte.colorGradient = grad;
+            veloTinte.colorGradient = gradVelo;
             veloTinte.positionCount = n;
             for (int i = 0; i < n; i++)
-                veloTinte.SetPosition(i, puntosBuffer[i] + Vector3.up * 0.032f);
-            veloTinte.enabled = true;
+                puntosBuffer[i].y += 0.032f;
+            veloTinte.SetPositions(puntosBuffer);
+            if (!veloTinte.enabled) veloTinte.enabled = true;
 
             if (gotaPunta && rendererGota && matGota)
             {
-                gotaPunta.gameObject.SetActive(true);
-                gotaPunta.position = puntosBuffer[n - 1] + Vector3.up * 0.025f;
+                if (!gotaPunta.gameObject.activeSelf) gotaPunta.gameObject.SetActive(true);
+                Vector3 punta = puntosBuffer[n - 1];
+                punta.y -= 0.007f;
+                gotaPunta.position = punta;
                 float esc = Mathf.Lerp(0.085f, 0.135f, intensidad);
                 gotaPunta.localScale = Vector3.one * esc;
                 matGota.color = cPunta;

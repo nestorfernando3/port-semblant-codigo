@@ -41,6 +41,7 @@ namespace PortSemblant.Sonido
         AudioClip clipRetenido;
         bool apagado;
         bool fuenteConfigurada;
+        bool clipSincronizado;
         float volumenActual;
         float alturaActual = 1f;
 
@@ -54,6 +55,7 @@ namespace PortSemblant.Sonido
             set
             {
                 candidata = value;
+                clipSincronizado = false;
                 if (seleccion) seleccion.Candidata = value;
                 else AplicarClip();
             }
@@ -75,6 +77,7 @@ namespace PortSemblant.Sonido
             distanciaMaxima = Mathf.Max(2f, dMax);
             espacial = es3d;
             fuenteConfigurada = false;
+            clipSincronizado = false;
             ConfigurarFuente();
             AplicarClip();
             if (!apagado) Restaurar();
@@ -85,6 +88,7 @@ namespace PortSemblant.Sonido
             if (seleccion) seleccion.AlCambiar -= AlCambiarSeleccion;
             seleccion = nuevaSeleccion;
             if (seleccion && isActiveAndEnabled) seleccion.AlCambiar += AlCambiarSeleccion;
+            clipSincronizado = false;
             ConfigurarFuente();
             AplicarClip();
         }
@@ -101,6 +105,7 @@ namespace PortSemblant.Sonido
             if (!activos.Contains(this)) activos.Add(this);
             MezcladorDeVolumen.AlCambiarVolumenes += ActualizarVolumenFuente;
             if (seleccion) seleccion.AlCambiar += AlCambiarSeleccion;
+            clipSincronizado = false;
             ConfigurarFuente();
             AplicarClip();
             DescargarInactivas();
@@ -117,11 +122,16 @@ namespace PortSemblant.Sonido
                 fuente.Stop();
                 if (Application.isPlaying) fuente.clip = null;
             }
+            clipSincronizado = false;
             LiberarClipRetenido();
             MemoriaSonido.DescargarTodosSiSinUso(candidatas);
         }
 
-        void AlCambiarSeleccion(CandidataSimulacro _) => AplicarClip();
+        void AlCambiarSeleccion(CandidataSimulacro _)
+        {
+            clipSincronizado = false;
+            AplicarClip();
+        }
 
         void ActualizarVolumenFuente()
         {
@@ -159,10 +169,11 @@ namespace PortSemblant.Sonido
 
             ConfigurarFuente();
 
-            AplicarClip();
+            if (!clipSincronizado) AplicarClip();
             apagado = false;
             float u = Mathf.Clamp01(tiempo / limite);
-            float caida = Mathf.Pow(1f - u, 1.5f);
+            float inv = 1f - u;
+            float caida = inv * Mathf.Sqrt(inv);
             float hueco = 1f;
             for (int i = 0; i < Cortes.Length; i++)
             {
@@ -205,6 +216,7 @@ namespace PortSemblant.Sonido
         {
             if (!fuente) return;
             AudioClip nuevo = ClipPara(Candidata);
+            clipSincronizado = true;
             if (fuente.clip == nuevo && clipRetenido == nuevo) return;
 
             bool sonaba = fuente.isPlaying;

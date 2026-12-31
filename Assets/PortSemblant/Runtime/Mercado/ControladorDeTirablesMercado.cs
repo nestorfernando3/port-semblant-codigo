@@ -34,6 +34,10 @@ namespace PortSemblant.Mercado
         float relojVibracion;
         int indiceEscalon;
         int semillaReaccion = 4219;
+        bool globalesResalteAplicados;
+        float ultimoHayGlobal = -1f;
+        float ultimoPulsoGlobal = -1f;
+        float ultimoVibraGlobal = -1f;
 
         public IReadOnlyList<CosaTirable> Tirables => tirables;
         public CosaTirable Enfocada => enfocada;
@@ -78,9 +82,24 @@ namespace PortSemblant.Mercado
             }
             PulsoVibracion = 0f;
             relojVibracion = 0f;
-            Shader.SetGlobalFloat(IdHayResalteTinta, 0f);
-            Shader.SetGlobalFloat(IdPulsoResalte, 0f);
-            Shader.SetGlobalFloat(IdVibraResalte, 0f);
+            AplicarGlobalesResalte(0f, 0f, 0f);
+        }
+
+        void AplicarGlobalesResalte(float hay, float pulso, float vibra)
+        {
+            if (globalesResalteAplicados &&
+                Mathf.Approximately(hay, ultimoHayGlobal) &&
+                Mathf.Approximately(pulso, ultimoPulsoGlobal) &&
+                Mathf.Approximately(vibra, ultimoVibraGlobal))
+                return;
+
+            globalesResalteAplicados = true;
+            ultimoHayGlobal = hay;
+            ultimoPulsoGlobal = pulso;
+            ultimoVibraGlobal = vibra;
+            Shader.SetGlobalFloat(IdHayResalteTinta, hay);
+            Shader.SetGlobalFloat(IdPulsoResalte, pulso);
+            Shader.SetGlobalFloat(IdVibraResalte, vibra);
         }
 
         public CosaTirable BuscarMejorAlAlcance(Transform figura) =>
@@ -290,9 +309,7 @@ namespace PortSemblant.Mercado
             {
                 PulsoVibracion = 0f;
                 relojVibracion = 0f;
-                Shader.SetGlobalFloat(IdHayResalteTinta, 0f);
-                Shader.SetGlobalFloat(IdPulsoResalte, 0f);
-                Shader.SetGlobalFloat(IdVibraResalte, 0f);
+                AplicarGlobalesResalte(0f, 0f, 0f);
             }
         }
 
@@ -302,9 +319,7 @@ namespace PortSemblant.Mercado
             {
                 PulsoVibracion = 1f;
                 enfocada.FijarPulsoResalte(1f);
-                Shader.SetGlobalFloat(IdHayResalteTinta, 1f);
-                Shader.SetGlobalFloat(IdPulsoResalte, 1f);
-                Shader.SetGlobalFloat(IdVibraResalte, 0f);
+                AplicarGlobalesResalte(1f, 1f, 0f);
                 return;
             }
 
@@ -321,9 +336,7 @@ namespace PortSemblant.Mercado
 
             PulsoVibracion = EscalonesPulso[indiceEscalon];
             enfocada.FijarPulsoResalte(PulsoVibracion);
-            Shader.SetGlobalFloat(IdHayResalteTinta, 1f);
-            Shader.SetGlobalFloat(IdPulsoResalte, PulsoVibracion);
-            Shader.SetGlobalFloat(IdVibraResalte, 1f);
+            AplicarGlobalesResalte(1f, PulsoVibracion, 1f);
         }
 
         public bool IntentarTirar(

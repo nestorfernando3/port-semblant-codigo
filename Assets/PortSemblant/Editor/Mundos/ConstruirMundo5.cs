@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PortSemblant.Datos;
 using UnityEditor;
 using UnityEngine;
@@ -53,6 +54,7 @@ namespace PortSemblant.Edicion.Mundos
             ConfigurarImportacionSonidoCasaM5();
             PrepararPrefabsMundo5();
             ConstruirPersonajesMundo5.Ejecutar();
+            OptimizadorEscenas46.OptimizarPrefabsDePersonajes("Assets/PortSemblant/Personajes/Mundo5");
             PrepararMallasDibujosM5();
             var datos = ConstruirDatos();
 
@@ -90,8 +92,41 @@ namespace PortSemblant.Edicion.Mundos
             // 8. Monta el juego callejero del Barrio Viejo («La que me copia») con sus materiales y sonidos.
             ConstruirJuegoBarrioViejo(raiz, m);
 
+            // 9. Combina los 28 brochazos cálidos a ras de suelo en cuatro bandas en Z (conservando todos los CharcoLuz_*).
+            CombinarBrochazosBarrioViejo(raiz);
+
             MaterialesBase.GuardarEscena(escena, NombreEscena);
             return datos.mundo;
+        }
+
+        static void CombinarBrochazosBarrioViejo(Transform raiz)
+        {
+            var brochazos = new List<MeshFilter>(32);
+            foreach (MeshFilter mf in raiz.GetComponentsInChildren<MeshFilter>(false))
+            {
+                if (!mf || !mf.name.StartsWith("BrochazoCalido_")) continue;
+                brochazos.Add(mf);
+            }
+            if (brochazos.Count < 2) return;
+
+            Transform contenedor = MaterialesBase.Contenedor("Lotes_BrochazosM5", raiz);
+            OptimizadorEscenas46.CombinarPorZonas(
+                "BarrioViejo",
+                "BrochazosM5",
+                raiz,
+                brochazos,
+                mf =>
+                {
+                    Vector3 p = mf.transform.position;
+                    if (p.y > 0.5f) return "Alto";
+                    if (p.z < 45f) return "Z0";
+                    if (p.z < 85f) return "Z1";
+                    if (p.z < 120f) return "Z2";
+                    return "Z3";
+                },
+                contenedorLotes: contenedor,
+                limpiarSobrantes: true,
+                limpiarContenedoresVacios: false);
         }
 
         static void ConstruirJuegoBarrioViejo(Transform raiz, MaterialesBase m)
@@ -138,22 +173,9 @@ namespace PortSemblant.Edicion.Mundos
             {
                 string ruta = AssetDatabase.GUIDToAssetPath(guid);
                 if (AssetImporter.GetAtPath(ruta) is not AudioImporter imp) continue;
-                var ajustes = imp.defaultSampleSettings;
-                bool cambia = !imp.forceToMono
-                    || imp.loadInBackground
-                    || ajustes.loadType != AudioClipLoadType.DecompressOnLoad
-                    || ajustes.compressionFormat != AudioCompressionFormat.PCM
-                    || ajustes.sampleRateSetting != AudioSampleRateSetting.PreserveSampleRate
-                    || !ajustes.preloadAudioData;
-                if (!cambia) continue;
-                imp.forceToMono = true;
-                imp.loadInBackground = false;
-                ajustes.loadType = AudioClipLoadType.DecompressOnLoad;
-                ajustes.compressionFormat = AudioCompressionFormat.PCM;
-                ajustes.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
-                ajustes.preloadAudioData = true;
-                imp.defaultSampleSettings = ajustes;
-                imp.SaveAndReimport();
+                if (ImportadorDePeso43.TryObtenerPerfilAudio(ruta, out ImportadorDePeso43.PerfilAudio perfil)
+                    && ImportadorDePeso43.AplicarPerfilAudio(imp, perfil))
+                    imp.SaveAndReimport();
             }
         }
     }

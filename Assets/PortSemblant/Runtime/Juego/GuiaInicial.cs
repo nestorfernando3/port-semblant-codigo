@@ -75,6 +75,21 @@ namespace PortSemblant.Juego
         string cacheClaveAvisoAccion;
         int cacheRevisionControles;
 
+        Camera camCache;
+        SignoEncuadrable ultimoEncuadrableGuia;
+        SignoEnEscena ultimoSignoCercanoGuia;
+        SignoEnEscena destinoFrame;
+        int fotogramaDestino = -1;
+        bool saltoCacheValido;
+        bool ultimoObstaculoSaltable;
+        float proxComprobacionSalto;
+        Vector3 ultimaPosSalto;
+        Vector3 ultimoFrenteSalto;
+        bool tiraPosicionAplicada;
+        bool ultimaTiraArriba;
+        Vector2 ultimaPosCirculo = new(float.NaN, float.NaN);
+        float ultimoTamCirculo = -1f;
+
         public Paso PasoActual { get; private set; }
         public bool Visible => lienzo && lienzo.gameObject.activeSelf;
         public string TextoVisible => Visible ? textoPrincipal.text : string.Empty;
@@ -86,6 +101,7 @@ namespace PortSemblant.Juego
         {
             Desconectar();
             gestor = g;
+            camCache = g && g.Camara ? g.Camara.GetComponent<Camera>() : null;
             gestor.AlSignoRehecho += AlRehacer;
             gestor.AlAbrirSalida += AlAbrirSalida;
             gestor.AlCambiarDeMundo += AlCambiarDeMundo;
@@ -207,6 +223,11 @@ namespace PortSemblant.Juego
             finAviso = 0f;
             origenFijado = false;
             signoPrevio = null;
+            ultimoEncuadrableGuia = null;
+            ultimoSignoCercanoGuia = null;
+            destinoFrame = null;
+            fotogramaDestino = -1;
+            saltoCacheValido = false;
         }
 
         void MostrarAviso(string clave, float segundos)
@@ -226,8 +247,14 @@ namespace PortSemblant.Juego
         void LateUpdate()
         {
             if (!gestor || !lienzo) return;
+            if (!PuedeMostrarse())
+            {
+                PasoActual = Paso.Ninguno;
+                if (lienzo.gameObject.activeSelf) lienzo.gameObject.SetActive(false);
+                return;
+            }
             usaMando = EtiquetasDeGuia.DetectarMando(usaMando);
-            PasoActual = PuedeMostrarse() ? CalcularPaso() : Paso.Ninguno;
+            PasoActual = CalcularPaso();
             bool visible = PasoActual != Paso.Ninguno;
             if (lienzo.gameObject.activeSelf != visible) lienzo.gameObject.SetActive(visible);
             if (!visible) return;
@@ -286,13 +313,15 @@ namespace PortSemblant.Juego
             if (gestor.IndiceMundoActivo != 0)
             {
                 if (gestor.Camara.EntradaManualEncuadreDesactivada) return Paso.Ninguno;
-                if (gestor.Camara.SignoCercano &&
-                    gestor.Camara.SignoCercano.TryGetComponent(out SignoEnEscena cercanoBarrio) && !cercanoBarrio.EstaRehecho)
+                SignoEnEscena cercanoBarrio = ObtenerSignoCercano();
+                if (cercanoBarrio && !cercanoBarrio.EstaRehecho)
                     return Paso.Encuadrar;
                 return Paso.Ninguno;
             }
 
             SignoEnEscena destino = SignoDestino();
+            destinoFrame = destino;
+            fotogramaDestino = Time.frameCount;
             if (!destino || !gestor.Figura) return Paso.Ninguno;
             Vector3 figura = gestor.Figura.transform.position;
             if (!origenFijado)
@@ -300,8 +329,8 @@ namespace PortSemblant.Juego
                 origenFijado = true;
                 origenCaminar = figura;
             }
-            if (gestor.Camara.SignoCercano &&
-                gestor.Camara.SignoCercano.TryGetComponent(out SignoEnEscena cercano) && !cercano.EstaRehecho)
+            SignoEnEscena cercano = ObtenerSignoCercano();
+            if (cercano && !cercano.EstaRehecho)
                 return Paso.Encuadrar;
             return (figura - origenCaminar).sqrMagnitude < 9f && figura.z < -48f ? Paso.Caminar : Paso.Acercarse;
         }
@@ -349,34 +378,75 @@ namespace PortSemblant.Juego
         /// <summary>Detecta un obstáculo bajo (caja o bordillo de 0,25 a 0,85 m) justo delante y con hueco arriba.</summary>
         bool HayObstaculoSaltableDelante()
         {
-            if (!gestor.Figura || !gestor.Movimiento || gestor.Movimiento.EstaEnElAire) return false;
+            if (!gestor.Figura || !gestor.Movimiento || gestor.Movimiento.EstaEnElAire)
+            {
+                saltoCacheValido = false;
+                return false;
+            }
             Transform tf = gestor.Figura.transform;
-            Vector3 origenBajo = tf.position + Vector3.up * 0.36f;
+            Vector3 pos = tf.position;
             Vector3 frente = tf.forward;
+            if (saltoCacheValido && Time.time < proxComprobacionSalto &&
+                (pos - ultimaPosSalto).sqrMagnitude <= 0.0025f &&
+                Vector3.Dot(frente, ultimoFrenteSalto) >= 0.996f)
+            {
+                return ultimoObstaculoSaltable;
+            }
 
+            ultimaPosSalto = pos;
+            ultimoFrenteSalto = frente;
+            proxComprobacionSalto = Time.time + 0.12f;
+            saltoCacheValido = true;
+
+            Vector3 origenBajo = pos + Vector3.up * 0.36f;
             int n = Physics.RaycastNonAlloc(origenBajo, frente, impactosSalto, 1.35f, OclusionCamara.MascaraPorDefecto, QueryTriggerInteraction.Ignore);
             Collider obstaculo = null;
             float menor = float.MaxValue;
             for (int i = 0; i < n; i++)
             {
                 RaycastHit h = impactosSalto[i];
+                if (h.distance >= menor) continue;
                 if (!h.collider || h.collider.isTrigger) continue;
                 if (h.collider.transform.IsChildOf(tf)) continue;
                 if (h.collider.GetComponentInParent<HabitanteEnEscena>()) continue;
                 if (h.collider.GetComponentInParent<SignoEnEscena>()) continue;
-                if (h.distance < menor)
-                {
-                    menor = h.distance;
-                    obstaculo = h.collider;
-                }
+                menor = h.distance;
+                obstaculo = h.collider;
             }
-            if (!obstaculo) return false;
+            if (!obstaculo)
+            {
+                ultimoObstaculoSaltable = false;
+                return false;
+            }
 
-            float alturaRel = obstaculo.bounds.max.y - tf.position.y;
-            if (alturaRel < 0.24f || alturaRel > 0.86f) return false;
+            float alturaRel = obstaculo.bounds.max.y - pos.y;
+            if (alturaRel < 0.24f || alturaRel > 0.86f)
+            {
+                ultimoObstaculoSaltable = false;
+                return false;
+            }
             // Comprueba que por encima del obstáculo está despejado para poder saltarlo.
-            Vector3 origenAlto = tf.position + Vector3.up * (alturaRel + 0.55f);
-            return !Physics.Raycast(origenAlto, frente, menor + 0.65f, OclusionCamara.MascaraPorDefecto, QueryTriggerInteraction.Ignore);
+            Vector3 origenAlto = pos + Vector3.up * (alturaRel + 0.55f);
+            ultimoObstaculoSaltable = !Physics.Raycast(origenAlto, frente, menor + 0.65f, OclusionCamara.MascaraPorDefecto, QueryTriggerInteraction.Ignore);
+            return ultimoObstaculoSaltable;
+        }
+
+        Camera ObtenerCamara()
+        {
+            if (camCache) return camCache;
+            if (gestor && gestor.Camara) camCache = gestor.Camara.GetComponent<Camera>();
+            return camCache;
+        }
+
+        SignoEnEscena ObtenerSignoCercano()
+        {
+            SignoEncuadrable enc = gestor && gestor.Camara ? gestor.Camara.SignoCercano : null;
+            if (enc != ultimoEncuadrableGuia)
+            {
+                ultimoEncuadrableGuia = enc;
+                ultimoSignoCercanoGuia = enc ? enc.GetComponent<SignoEnEscena>() : null;
+            }
+            return ultimoSignoCercanoGuia;
         }
 
         /// <summary>El umbral del mundo es la primera lección; después, el letrero sin rehacer más cercano.</summary>
@@ -478,7 +548,8 @@ namespace PortSemblant.Juego
             }
 
             ColocarTira();
-            grupoTira.alpha = Mathf.MoveTowards(grupoTira.alpha, 1f, Time.unscaledDeltaTime * 4f);
+            if (grupoTira.alpha < 1f)
+                grupoTira.alpha = Mathf.MoveTowards(grupoTira.alpha, 1f, Time.unscaledDeltaTime * 4f);
 
             PintarCirculo();
             PintarMuestra(primeraVez);
@@ -517,39 +588,61 @@ namespace PortSemblant.Juego
             int abajo = 0, arriba = 0;
             if (signo)
             {
-                float franja = (tira.sizeDelta.y + 44f) * lienzo.scaleFactor;
-                float altoPantalla = gestor.Camara.GetComponent<Camera>().pixelHeight;
-                for (int i = 0; i < signo.Puntos.Count; i++)
+                Camera cam = ObtenerCamara();
+                if (cam)
                 {
-                    PuntoDeElemento p = signo.Puntos[i];
-                    if (!p || !gestor.Controlador.ObtenerPosicionEnPantalla(p.IdElemento, false, out Vector2 pos)) continue;
-                    if (pos.y < franja) abajo++;
-                    else if (pos.y > altoPantalla - franja) arriba++;
+                    float franja = (tira.sizeDelta.y + 44f) * lienzo.scaleFactor;
+                    float altoPantalla = cam.pixelHeight;
+                    for (int i = 0; i < signo.Puntos.Count; i++)
+                    {
+                        PuntoDeElemento p = signo.Puntos[i];
+                        if (!p || !gestor.Controlador.ObtenerPosicionEnPantalla(p.IdElemento, false, out Vector2 pos)) continue;
+                        if (pos.y < franja) abajo++;
+                        else if (pos.y > altoPantalla - franja) arriba++;
+                    }
                 }
             }
             tiraArriba = tiraArriba ? arriba <= abajo && abajo > 0 : arriba < abajo;
-            float y = tiraArriba ? 1f : 0f;
-            tira.anchorMin = tira.anchorMax = tira.pivot = new Vector2(0.5f, y);
-            tira.anchoredPosition = new Vector2(0f, tiraArriba ? -24f : 24f);
+            if (!tiraPosicionAplicada || tiraArriba != ultimaTiraArriba)
+            {
+                tiraPosicionAplicada = true;
+                ultimaTiraArriba = tiraArriba;
+                float y = tiraArriba ? 1f : 0f;
+                tira.anchorMin = tira.anchorMax = tira.pivot = new Vector2(0.5f, y);
+                tira.anchoredPosition = new Vector2(0f, tiraArriba ? -24f : 24f);
+            }
         }
 
         void PintarCirculo()
         {
-            SignoEnEscena destino = PasoActual is Paso.Caminar or Paso.Acercarse or Paso.Encuadrar ? SignoDestino() : null;
+            SignoEnEscena destino = null;
             if (PasoActual == Paso.Encuadrar && gestor.Camara.SignoCercano)
-                destino = gestor.Camara.SignoCercano.GetComponent<SignoEnEscena>();
-            Camera cam = gestor.Camara.GetComponent<Camera>();
-            PuntoDeElemento punto = destino ? destino.BuscarPunto(destino.Datos.idSigno) : null;
+                destino = ObtenerSignoCercano();
+            else if (PasoActual is Paso.Caminar or Paso.Acercarse or Paso.Encuadrar)
+                destino = fotogramaDestino == Time.frameCount ? destinoFrame : SignoDestino();
+
+            Camera cam = ObtenerCamara();
+            PuntoDeElemento punto = destino && destino.Datos ? destino.BuscarPunto(destino.Datos.idSigno) : null;
             bool visible = punto && cam;
-            circulo.gameObject.SetActive(visible);
+            if (circulo.gameObject.activeSelf != visible) circulo.gameObject.SetActive(visible);
             if (!visible) return;
 
             Vector3 v = cam.WorldToViewportPoint(punto.PosicionAnclaMundo);
             if (v.z < 0f) v = new Vector3(1f - v.x, 0f, 0f);
             Vector2 centro = new(Mathf.Clamp(v.x, 0.05f, 0.95f), Mathf.Clamp(v.y, 0.22f, 0.92f));
-            circulo.anchoredPosition = EnLienzo(new Vector2(centro.x * cam.pixelWidth, centro.y * cam.pixelHeight));
+            Vector2 nuevaPos = EnLienzo(new Vector2(centro.x * cam.pixelWidth, centro.y * cam.pixelHeight));
+            if ((nuevaPos - ultimaPosCirculo).sqrMagnitude > 0.01f)
+            {
+                ultimaPosCirculo = nuevaPos;
+                circulo.anchoredPosition = nuevaPos;
+            }
             float respira = OpcionesDelJuego.ReducirMovimiento ? 0f : Mathf.Sin(Time.unscaledTime * 3f);
-            circulo.sizeDelta = Vector2.one * (92f + 10f * respira);
+            float tam = 92f + 10f * respira;
+            if (!Mathf.Approximately(tam, ultimoTamCirculo))
+            {
+                ultimoTamCirculo = tam;
+                circulo.sizeDelta = new Vector2(tam, tam);
+            }
         }
 
         void PintarMuestra(bool primeraVez)
@@ -558,9 +651,9 @@ namespace PortSemblant.Juego
             Vector2 a = default, b = default;
             bool hayLinea = primeraVez && !ctrl.EstaTrazando && (PasoActual is Paso.Cosa or Paso.Persona or Paso.Rastro) &&
                             ExtremosDeMuestra(ctrl, out a, out b);
-            lineaPapel.gameObject.SetActive(hayLinea);
-            lineaTinta.gameObject.SetActive(hayLinea);
-            punta.gameObject.SetActive(hayLinea);
+            if (lineaPapel.gameObject.activeSelf != hayLinea) lineaPapel.gameObject.SetActive(hayLinea);
+            if (lineaTinta.gameObject.activeSelf != hayLinea) lineaTinta.gameObject.SetActive(hayLinea);
+            if (punta.gameObject.activeSelf != hayLinea) punta.gameObject.SetActive(hayLinea);
             if (hayLinea)
             {
                 a = EnLienzo(a);
@@ -579,17 +672,20 @@ namespace PortSemblant.Juego
             if (PasoActual == Paso.Forma && ctrl.SignoActivo.Datos.formas != null)
             {
                 float respira = OpcionesDelJuego.ReducirMovimiento ? 0f : Mathf.Sin(Time.unscaledTime * 3f);
-                foreach (FormaDato f in ctrl.SignoActivo.Datos.formas)
+                FormaDato[] formas = ctrl.SignoActivo.Datos.formas;
+                for (int i = 0; i < formas.Length; i++)
                 {
-                    if (!ctrl.ObtenerPosicionEnPantalla(f.id, true, out Vector2 pos)) continue;
+                    if (!ctrl.ObtenerPosicionEnPantalla(formas[i].id, true, out Vector2 pos)) continue;
                     if (usados == aros.Count) aros.Add(CrearImagen("AroDeDibujo", SpriteAro()));
-                    aros[usados].gameObject.SetActive(true);
+                    if (!aros[usados].gameObject.activeSelf) aros[usados].gameObject.SetActive(true);
                     aros[usados].anchoredPosition = EnLienzo(pos) + new Vector2(0f, -66f);
-                    aros[usados].sizeDelta = Vector2.one * (50f + 6f * respira);
+                    float tamAro = 50f + 6f * respira;
+                    aros[usados].sizeDelta = new Vector2(tamAro, tamAro);
                     usados++;
                 }
             }
-            for (int i = usados; i < aros.Count; i++) aros[i].gameObject.SetActive(false);
+            for (int i = usados; i < aros.Count; i++)
+                if (aros[i].gameObject.activeSelf) aros[i].gameObject.SetActive(false);
         }
 
         /// <summary>Muestra un uso verdadero del primer signo (o la primera huella en Rastrear); si ya hay una cosa unida, sigue desde ella.</summary>

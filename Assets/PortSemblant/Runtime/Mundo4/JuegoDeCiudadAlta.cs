@@ -69,7 +69,13 @@ namespace PortSemblant.Mundo4
         readonly List<ElementoInteractivoCiudadAlta> interactivos = new(20);
         readonly Dictionary<string, ElementoInteractivoCiudadAlta> cartelesPorId = new(StringComparer.Ordinal);
         readonly Dictionary<string, ElementoInteractivoCiudadAlta> referenciasPorId = new(StringComparer.Ordinal);
+        readonly Dictionary<string, Transform> anclasHabitanteCache = new(StringComparer.Ordinal);
         readonly List<Vector3> rastroFigura = new(MaxPuntosRastro);
+
+        ActoCiudadAlta ultimoActoHuella = (ActoCiudadAlta)(-1);
+        int ultimoHechosHuella = -1;
+        string ultimaClaveHuella;
+        string huellaAyudaCache = string.Empty;
 
         bool escenaPreparada;
         bool enBalconCache;
@@ -205,6 +211,7 @@ namespace PortSemblant.Mundo4
             logica = new LogicaJuegoCiudadAlta(semilla);
             ConectarEventosLogica();
 
+            anclasHabitanteCache.Clear();
             ConstruirReferenciasYPolos();
             EnlazarHabitantesDeEscena();
             AsegurarSiluetaEnEscena();
@@ -319,7 +326,9 @@ namespace PortSemblant.Mundo4
                 OcultarAvisoAccion();
             }
 
-            ActualizarMovimientoVoces(dt);
+            bool menuAbierto = Contexto?.Gestor && Contexto.Gestor.Menu && Contexto.Gestor.Menu.Abierto;
+            if (!menuAbierto)
+                ActualizarMovimientoVoces(dt);
         }
 
         public override bool IntentarEjecutarAccionDeLinea(SolicitudAccionDeLinea solicitud)
@@ -377,9 +386,19 @@ namespace PortSemblant.Mundo4
             else
                 objetivo = BuscarAnclaDeHabitantePorId(IdsCiudadAlta.PersonaQuienCuidaBiblioteca);
 
+            ActoCiudadAlta acto = logica.ActoActual;
+            int hechos = logica.Hechos;
+            if (acto != ultimoActoHuella || hechos != ultimoHechosHuella || !string.Equals(clave, ultimaClaveHuella, StringComparison.Ordinal))
+            {
+                ultimoActoHuella = acto;
+                ultimoHechosHuella = hechos;
+                ultimaClaveHuella = clave;
+                huellaAyudaCache = $"{acto}:{hechos}:{clave}";
+            }
+
             return new ContextoDeAyudaDeBarrio
             {
-                Huella = $"{logica.ActoActual}:{logica.Hechos}:{clave}",
+                Huella = huellaAyudaCache,
                 ClaveComentario = clave,
                 ClaveIndicacion = clave,
                 DestinoTransform = objetivo,
@@ -1132,7 +1151,9 @@ namespace PortSemblant.Mundo4
             {
                 VozDeCiudadAlta v = vocesEscena[i];
                 if (!v) continue;
-                int idxFila = IndiceEnLista(logica.GrupoCaminante, v.IdPersona);
+                int idxFila = v.EstadoActual == EstadoVozHabitante.Siguiendo
+                    ? IndiceEnLista(logica.GrupoCaminante, v.IdPersona)
+                    : 0;
                 v.ActualizarMovimiento(dt, rastroFigura, Mathf.Max(0, idxFila), tFig);
             }
         }
@@ -1283,9 +1304,18 @@ namespace PortSemblant.Mundo4
         Transform BuscarAnclaDeHabitantePorId(string idPersona)
         {
             if (string.IsNullOrEmpty(idPersona)) return null;
-            foreach (HabitanteEnEscena h in FindObjectsByType<HabitanteEnEscena>(FindObjectsSortMode.None))
-                if (h && h.IdPersona == idPersona) return h.transform;
-            return null;
+            if (anclasHabitanteCache.TryGetValue(idPersona, out Transform enCache) && enCache)
+                return enCache;
+            HabitanteEnEscena[] todos = FindObjectsByType<HabitanteEnEscena>(FindObjectsSortMode.None);
+            Transform encontrado = null;
+            for (int i = 0; i < todos.Length; i++)
+            {
+                HabitanteEnEscena h = todos[i];
+                if (!h || string.IsNullOrEmpty(h.IdPersona)) continue;
+                anclasHabitanteCache[h.IdPersona] = h.transform;
+                if (h.IdPersona == idPersona) encontrado = h.transform;
+            }
+            return encontrado;
         }
 
         Material MaterialImpresoParaSigno(string idSigno) => idSigno switch

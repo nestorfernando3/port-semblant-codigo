@@ -40,6 +40,12 @@ namespace PortSemblant.Juego
         Grisalla grisalla;
         float? fraccionFija;
         LuzDeMundo luzDeMundo;
+        bool estadoAplicadoValido;
+        bool ultimoEraLuzDeMundo;
+        LuzDeMundo ultimaLuzAplicada;
+        float ultimaFraccionAplicada = -1f;
+        EstiloGrisalla ultimoEstiloAplicado;
+        float ultimoZObservado = float.NaN;
 
         public float FraccionAmanecer { get; private set; }
         /// <summary>Si tiene valor (por ejemplo 0 en Regreso), fija la hora del día independientemente de Z.</summary>
@@ -49,6 +55,7 @@ namespace PortSemblant.Juego
             set
             {
                 fraccionFija = value.HasValue ? Mathf.Clamp01(value.Value) : (float?)null;
+                estadoAplicadoValido = false;
                 AplicarParaZ(figura ? figura.position.z : zPrologo);
             }
         }
@@ -57,12 +64,14 @@ namespace PortSemblant.Juego
         {
             luzPrincipal = sol;
             figura = objetivo;
+            estadoAplicadoValido = false;
         }
 
         /// <summary>Aplica la luz y la grisalla del mundo activo; <c>null</c> o inactiva devuelve la hora del primer mundo.</summary>
         public void FijarMundo(LuzDeMundo luz)
         {
             luzDeMundo = luz is { activa: true } ? luz : null;
+            estadoAplicadoValido = false;
             BuscarGrisalla();
             if (grisalla && grisalla.Variantes is { Length: > 0 })
                 grisalla.Actual = Mathf.Clamp(luzDeMundo?.variante ?? 0, 0, grisalla.Variantes.Length - 1);
@@ -90,13 +99,31 @@ namespace PortSemblant.Juego
             if (figura) AplicarParaZ(figura.position.z);
         }
 
+        void OnEnable()
+        {
+            estadoAplicadoValido = false;
+        }
+
         void LateUpdate()
         {
-            if (figura) AplicarParaZ(figura.position.z);
+            if (!figura) return;
+            if (estadoAplicadoValido)
+            {
+                if (luzDeMundo != null && !fraccionFija.HasValue && ultimoEraLuzDeMundo && ReferenceEquals(ultimaLuzAplicada, luzDeMundo))
+                    return;
+                if (fraccionFija.HasValue && !ultimoEraLuzDeMundo && Mathf.Approximately(ultimaFraccionAplicada, fraccionFija.Value))
+                    return;
+                float z = figura.position.z;
+                if (Mathf.Approximately(z, ultimoZObservado)) return;
+                AplicarParaZ(z);
+                return;
+            }
+            AplicarParaZ(figura.position.z);
         }
 
         void OnDisable()
         {
+            estadoAplicadoValido = false;
             // Restaura los parámetros base de la grisalla activa para no dejar estado alterado entre escenas.
             Shader.SetGlobalFloat(IdNocheCielo, 0f);
             if (grisalla && grisalla.Variantes is { Length: > 0 })
@@ -107,9 +134,12 @@ namespace PortSemblant.Juego
 
         public void AplicarParaZ(float z)
         {
+            ultimoZObservado = z;
             if (luzDeMundo != null && !fraccionFija.HasValue)
             {
                 FraccionAmanecer = 1f;
+                if (estadoAplicadoValido && ultimoEraLuzDeMundo && ReferenceEquals(ultimaLuzAplicada, luzDeMundo))
+                    return;
                 if (luzPrincipal)
                 {
                     luzPrincipal.transform.rotation = Quaternion.Euler(luzDeMundo.rotacion);
@@ -119,37 +149,55 @@ namespace PortSemblant.Juego
                     ? luzDeMundo.nocheCielo
                     : (luzDeMundo.variante == 1 && luzDeMundo.niebla <= 0.48f ? 0.88f : 0f);
                 AplicarGrisalla(luzDeMundo.bandas, luzDeMundo.tonos, luzDeMundo.niebla, nocheCielo);
+                estadoAplicadoValido = true;
+                ultimoEraLuzDeMundo = true;
+                ultimaLuzAplicada = luzDeMundo;
+                ultimaFraccionAplicada = 1f;
+                ultimoEstiloAplicado = null;
                 return;
             }
 
             float u = Mathf.InverseLerp(zPrologo, zMercado, z);
-            FraccionAmanecer = fraccionFija.HasValue ? fraccionFija.Value : Mathf.SmoothStep(0f, 1f, u);
+            float fraccion = fraccionFija.HasValue ? fraccionFija.Value : Mathf.SmoothStep(0f, 1f, u);
+            FraccionAmanecer = fraccion;
+
+            EstiloGrisalla estilo = (grisalla && grisalla.Variantes is { Length: > 0 })
+                ? grisalla.Variantes[grisalla.Actual]
+                : null;
+
+            if (estadoAplicadoValido && !ultimoEraLuzDeMundo
+                && Mathf.Abs(fraccion - ultimaFraccionAplicada) < 1e-5f
+                && ReferenceEquals(estilo, ultimoEstiloAplicado))
+            {
+                return;
+            }
 
             if (luzPrincipal)
             {
-                luzPrincipal.transform.rotation = Quaternion.Euler(Vector3.Lerp(RotacionPrologo, RotacionAmanecer, FraccionAmanecer));
-                luzPrincipal.intensity = Mathf.Lerp(IntensidadPrologo, IntensidadAmanecer, FraccionAmanecer);
+                luzPrincipal.transform.rotation = Quaternion.Euler(Vector3.Lerp(RotacionPrologo, RotacionAmanecer, fraccion));
+                luzPrincipal.intensity = Mathf.Lerp(IntensidadPrologo, IntensidadAmanecer, fraccion);
             }
 
             Vector4 bandasBase = BandasAmanecer;
             Vector4 tonosBase = TonosAmanecer;
             float nieblaBase = NieblaAmanecer;
-            if (grisalla && grisalla.Variantes is { Length: > 0 })
+            if (estilo)
             {
-                EstiloGrisalla estilo = grisalla.Variantes[grisalla.Actual];
-                if (estilo)
-                {
-                    bandasBase = new Vector4(estilo.umbralSombra, estilo.umbralLuz, estilo.suavidad, estilo.irregularidad);
-                    tonosBase = new Vector4(estilo.tonoSombra, estilo.tonoMedio, estilo.charco, estilo.quiebreSombra);
-                    nieblaBase = estilo.niebla;
-                }
+                bandasBase = new Vector4(estilo.umbralSombra, estilo.umbralLuz, estilo.suavidad, estilo.irregularidad);
+                tonosBase = new Vector4(estilo.tonoSombra, estilo.tonoMedio, estilo.charco, estilo.quiebreSombra);
+                nieblaBase = estilo.niebla;
             }
 
-            Vector4 bandas = Vector4.Lerp(BandasPrologo, bandasBase, FraccionAmanecer);
-            Vector4 tonos = Vector4.Lerp(TonosPrologo, tonosBase, FraccionAmanecer);
-            float niebla = Mathf.Lerp(NieblaPrologo, nieblaBase, FraccionAmanecer);
+            Vector4 bandas = Vector4.Lerp(BandasPrologo, bandasBase, fraccion);
+            Vector4 tonos = Vector4.Lerp(TonosPrologo, tonosBase, fraccion);
+            float niebla = Mathf.Lerp(NieblaPrologo, nieblaBase, fraccion);
 
             AplicarGrisalla(bandas, tonos, niebla, 0f);
+            estadoAplicadoValido = true;
+            ultimoEraLuzDeMundo = false;
+            ultimaLuzAplicada = null;
+            ultimaFraccionAplicada = fraccion;
+            ultimoEstiloAplicado = estilo;
         }
 
         static void AplicarGrisalla(Vector4 bandas, Vector4 tonos, float niebla, float nocheCielo = 0f)

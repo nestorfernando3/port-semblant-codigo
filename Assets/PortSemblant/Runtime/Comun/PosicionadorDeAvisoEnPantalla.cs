@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace PortSemblant.Comun
@@ -95,7 +96,7 @@ namespace PortSemblant.Comun
             float mitadH = tamano.y * 0.5f;
             const float separacion = 12f;
 
-            var candidatas = new Vector2[10];
+            Span<Vector2> candidatas = stackalloc Vector2[10];
             int n = 0;
 
             if (tieneCabeza)
@@ -142,12 +143,10 @@ namespace PortSemblant.Comun
             if (encontroLimpia) return mejorLimpia;
 
             // Respaldo extremo: elige el punto acotado de la esquina inferior derecha o derecha libre.
-            Vector2[] esquinas =
-            {
-                Acotar(new Vector2(rectLienzo.width - mitadW - margenBorde, rectLienzo.height * 0.5f), tamano, rectLienzo, margenBorde),
-                Acotar(new Vector2(rectLienzo.width - mitadW - margenBorde, mitadH + margenBorde), tamano, rectLienzo, margenBorde),
-                Acotar(new Vector2(rectLienzo.width * 0.5f, mitadH + margenBorde), tamano, rectLienzo, margenBorde),
-            };
+            Span<Vector2> esquinas = stackalloc Vector2[3];
+            esquinas[0] = Acotar(new Vector2(rectLienzo.width - mitadW - margenBorde, rectLienzo.height * 0.5f), tamano, rectLienzo, margenBorde);
+            esquinas[1] = Acotar(new Vector2(rectLienzo.width - mitadW - margenBorde, mitadH + margenBorde), tamano, rectLienzo, margenBorde);
+            esquinas[2] = Acotar(new Vector2(rectLienzo.width * 0.5f, mitadH + margenBorde), tamano, rectLienzo, margenBorde);
             for (int i = 0; i < esquinas.Length; i++)
             {
                 if ((!tieneTarjeta || !SeSolapaCon(esquinas[i], tamano, rectTarjeta)) &&

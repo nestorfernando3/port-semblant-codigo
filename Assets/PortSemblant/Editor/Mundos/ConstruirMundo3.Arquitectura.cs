@@ -25,12 +25,12 @@ namespace PortSemblant.Edicion.Mundos
             Material laton = materialesM3["laton"];
 
             // ---- 1. Suelos continuos: terraza de llegada (z = 0..24), galería, rotonda (z = 84..106) y terraza final ----
-            MaterialesBase.Caja("Suelo terraza llegada", arq, 0f, -1.5f, 12f, 22f, 3f, 24f, piedraClara);
-            MaterialesBase.Caja("Suelo galería sur", arq, 0f, -1.5f, 54f, 13.5f, 3f, 60f, matPisoPiedra);
-            MaterialesBase.Caja("Suelo rotonda", arq, 0f, -1.5f, ZCentroRotonda, 22f, 3f, 24f, matPisoPiedra);
-            MaterialesBase.Caja("Suelo galería norte", arq, 0f, -1.5f, 119.5f, 13.5f, 3f, 27f, matPisoPiedra);
-            MaterialesBase.Caja("Suelo mirador este", arq, 7.6f, -1.5f, 121f, 6.2f, 3f, 10f, piedraClara);
-            MaterialesBase.Caja("Suelo terraza salida", arq, 0f, -1.5f, 141f, 24f, 3f, 16f, piedraClara);
+            SinSombra(MaterialesBase.Caja("Suelo terraza llegada", arq, 0f, -1.5f, 12f, 22f, 3f, 24f, piedraClara));
+            SinSombra(MaterialesBase.Caja("Suelo galería sur", arq, 0f, -1.5f, 54f, 13.5f, 3f, 60f, matPisoPiedra));
+            SinSombra(MaterialesBase.Caja("Suelo rotonda", arq, 0f, -1.5f, ZCentroRotonda, 22f, 3f, 24f, matPisoPiedra));
+            SinSombra(MaterialesBase.Caja("Suelo galería norte", arq, 0f, -1.5f, 119.5f, 13.5f, 3f, 27f, matPisoPiedra));
+            SinSombra(MaterialesBase.Caja("Suelo mirador este", arq, 7.6f, -1.5f, 121f, 6.2f, 3f, 10f, piedraClara));
+            SinSombra(MaterialesBase.Caja("Suelo terraza salida", arq, 0f, -1.5f, 141f, 24f, 3f, 16f, piedraClara));
 
             // ---- 2. Reflejos pintados en el suelo pulido de la galería y enlosado de terrazas ----
             Transform reflejos = MaterialesBase.Contenedor("Reflejos del suelo", arq);
@@ -59,6 +59,20 @@ namespace PortSemblant.Edicion.Mundos
                 new Vector3(0f, 0.009f, ZCentroRotonda), new Vector3(6.6f, 0.008f, 6.6f), matReflejoOscuro, false));
             SinSombra(MaterialesBase.Pieza(PrimitiveType.Cylinder, "ReflejoOculoCentro", reflejos,
                 new Vector3(0f, 0.011f, ZCentroRotonda), new Vector3(5.8f, 0.008f, 5.8f), matReflejoClaro, false));
+
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Pasaje", "ReflejosM3", reflejos,
+                reflejos.GetComponentsInChildren<MeshFilter>(false),
+                mf =>
+                {
+                    float z = mf.transform.position.z;
+                    if (z < 23f) return "Llegada";
+                    if (z < 55f) return "SurA";
+                    if (z < 84f) return "SurB";
+                    if (z < 106f) return "Rotonda";
+                    return z < 133f ? "Norte" : "Salida";
+                },
+                contenedorLotes: reflejos, limpiarSobrantes: true);
 
             // ---- 3. Límites de paso invisibles (Layer IgnorarRayos: nunca tapan cámaras) ----
             Transform limites = MaterialesBase.Contenedor("Límites", arq);
@@ -149,6 +163,21 @@ namespace PortSemblant.Edicion.Mundos
                 }
             }
 
+            Transform vistaMercado = fachadas.Find("Vista hacia el Mercado");
+            var protegidosFachadas = vistaMercado ? new System.Collections.Generic.HashSet<Transform> { vistaMercado } : null;
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Pasaje", "FachadasM3", fachadas,
+                fachadas.GetComponentsInChildren<MeshFilter>(false),
+                mf =>
+                {
+                    string lado = mf.transform.position.x < 0f ? "O" : "E";
+                    float z = mf.transform.position.z;
+                    string banda = z < 48f ? "S1" : (z < 84f ? "S2" : "N");
+                    return lado + "_" + banda;
+                },
+                contenedorLotes: fachadas, protegidos: protegidosFachadas,
+                limpiarSobrantes: true, limpiarContenedoresVacios: false);
+
             // ---- 6. Rotonda central acristalada (z = 84..106, centro z = 95) con muros articulados y ventanales ----
             Transform rotonda = MaterialesBase.Contenedor("Rotonda del estudio", arq);
             InstanciarModelo3("Pasaje_Rotonda_Cupula", rotonda, new Vector3(0f, 0f, ZCentroRotonda), 0f, "CupulaOctogonal", conColision: false);
@@ -169,9 +198,9 @@ namespace PortSemblant.Edicion.Mundos
             foreach (float sx in new[] { -8.9f, 8.9f })
             {
                 float dirIn = sx < 0f ? 1f : -1f;
-                MaterialesBase.Caja("ZocaloRot_" + sx, rotonda, sx + dirIn * 0.08f, 0.52f, ZCentroRotonda, 0.36f, 1.04f, 16.6f, piedra, false);
-                MaterialesBase.Caja("ImpostaRot_" + sx, rotonda, sx + dirIn * 0.12f, 4.08f, ZCentroRotonda, 0.42f, 0.24f, 17.2f, piedra, false);
-                MaterialesBase.Caja("CornisaRot_" + sx, rotonda, sx, 7.35f, ZCentroRotonda, 0.65f, 0.34f, 17.6f, hierro, false);
+                SinSombra(MaterialesBase.Caja("ZocaloRot_" + sx, rotonda, sx + dirIn * 0.08f, 0.52f, ZCentroRotonda, 0.36f, 1.04f, 16.6f, piedra, false));
+                SinSombra(MaterialesBase.Caja("ImpostaRot_" + sx, rotonda, sx + dirIn * 0.12f, 4.08f, ZCentroRotonda, 0.42f, 0.24f, 17.2f, piedra, false));
+                SinSombra(MaterialesBase.Caja("CornisaRot_" + sx, rotonda, sx, 7.35f, ZCentroRotonda, 0.65f, 0.34f, 17.6f, hierro, false));
                 foreach (float dz in new[] { -7.6f, -2.7f, 2.7f, 7.6f })
                     MaterialesBase.Caja("PilarRot_" + sx + "_" + dz, rotonda, sx, 3.65f, ZCentroRotonda + dz, 0.42f, 7.3f, 0.42f, hierro);
                 foreach (float dz in new[] { -5.15f, 0f, 5.15f })
@@ -188,6 +217,19 @@ namespace PortSemblant.Edicion.Mundos
                     ConstruirEscaparateAmbiente(rotonda, 8.55f, ZCentroRotonda + 5.15f, -90f, piedra, piedraClara, hierro, vidrio, maderaOsc, laton, 404);
                 }
             }
+
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Pasaje", "RotondaM3", rotonda,
+                rotonda.GetComponentsInChildren<MeshFilter>(false),
+                mf =>
+                {
+                    Vector3 p = mf.transform.position;
+                    if (p.x < -8.2f) return "RotO";
+                    if (p.x > 8.2f) return "RotE";
+                    string ns = p.z < ZCentroRotonda ? "S" : "N";
+                    return (p.x < 0f ? "RotZ_O_" : "RotZ_E_") + ns;
+                },
+                contenedorLotes: rotonda, limpiarSobrantes: true);
 
             // Mobiliario secundario en el borde este de la rotonda (equilibra visualmente el estudio sin invadir el centro).
             InstanciarModelo3("Pasaje_Expositor_Postales", rotonda, new Vector3(6.8f, 0f, ZCentroRotonda + 2.8f), -108f, "ExpositorAmbienteRotonda");
@@ -232,52 +274,59 @@ namespace PortSemblant.Edicion.Mundos
                 float cx = sx * 6.55f;
                 MaterialesBase.Caja("MachonPortada" + lado, portada, cx, 4.1f, 23.4f, 2.9f, 8.2f, 1.32f, piedraClara);
                 // Zócalo, pilastras de hierro flanqueando la cara sur y hornacina acristalada para romper el muro plano.
-                MaterialesBase.Caja("ZocaloMachon" + lado, portada, cx, 0.65f, 22.72f, 3.05f, 1.30f, 0.24f, piedra, false);
-                MaterialesBase.Caja("PilastraMachonInt" + lado, portada, cx - sx * 1.20f, 4.1f, 22.68f, 0.34f, 8.0f, 0.28f, hierro, false);
-                MaterialesBase.Caja("PilastraMachonExt" + lado, portada, cx + sx * 1.20f, 4.1f, 22.68f, 0.34f, 8.0f, 0.28f, hierro, false);
-                MaterialesBase.Caja("CornisaMedMachon" + lado, portada, cx, 4.12f, 22.68f, 3.10f, 0.28f, 0.36f, piedra, false);
+                SinSombra(MaterialesBase.Caja("ZocaloMachon" + lado, portada, cx, 0.65f, 22.72f, 3.05f, 1.30f, 0.24f, piedra, false));
+                SinSombra(MaterialesBase.Caja("PilastraMachonInt" + lado, portada, cx - sx * 1.20f, 4.1f, 22.68f, 0.34f, 8.0f, 0.28f, hierro, false));
+                SinSombra(MaterialesBase.Caja("PilastraMachonExt" + lado, portada, cx + sx * 1.20f, 4.1f, 22.68f, 0.34f, 8.0f, 0.28f, hierro, false));
+                SinSombra(MaterialesBase.Caja("CornisaMedMachon" + lado, portada, cx, 4.12f, 22.68f, 3.10f, 0.28f, 0.36f, piedra, false));
                 // Ventanal alto y escaparate-hornacina de bienvenida en la cara frontal del machón.
-                MaterialesBase.Caja("MarcoHornacina" + lado, portada, cx, 5.75f, 22.70f, 1.68f, 2.35f, 0.16f, hierro, false);
+                SinSombra(MaterialesBase.Caja("MarcoHornacina" + lado, portada, cx, 5.75f, 22.70f, 1.68f, 2.35f, 0.16f, hierro, false));
                 SinSombra(MaterialesBase.Caja("VidrioHornacina" + lado, portada, cx, 5.75f, 22.64f, 1.44f, 2.08f, 0.06f, vidrio, false));
-                MaterialesBase.Caja("ParteluzHornacina" + lado, portada, cx, 5.75f, 22.60f, 0.09f, 2.15f, 0.08f, hierro, false);
-                MaterialesBase.Caja("MarcoVitrinaPort" + lado, portada, cx, 2.55f, 22.70f, 1.62f, 2.10f, 0.18f, maderaOsc, false);
-                MaterialesBase.Caja("FondoVitrinaPort" + lado, portada, cx, 2.55f, 22.64f, 1.38f, 1.84f, 0.08f, piedra, false);
-                MaterialesBase.Caja("EstanteVitrinaPort" + lado, portada, cx, 2.25f, 22.58f, 1.34f, 0.08f, 0.22f, madera, false);
-                MaterialesBase.Pieza(PrimitiveType.Cylinder, "JarronPort" + lado, portada,
-                    new Vector3(cx, 2.58f, 22.58f), new Vector3(0.32f, 0.30f, 0.32f), laton, false);
+                SinSombra(MaterialesBase.Caja("ParteluzHornacina" + lado, portada, cx, 5.75f, 22.60f, 0.09f, 2.15f, 0.08f, hierro, false));
+                SinSombra(MaterialesBase.Caja("MarcoVitrinaPort" + lado, portada, cx, 2.55f, 22.70f, 1.62f, 2.10f, 0.18f, maderaOsc, false));
+                SinSombra(MaterialesBase.Caja("FondoVitrinaPort" + lado, portada, cx, 2.55f, 22.64f, 1.38f, 1.84f, 0.08f, piedra, false));
+                SinSombra(MaterialesBase.Caja("EstanteVitrinaPort" + lado, portada, cx, 2.25f, 22.58f, 1.34f, 0.08f, 0.22f, madera, false));
+                SinSombra(MaterialesBase.Pieza(PrimitiveType.Cylinder, "JarronPort" + lado, portada,
+                    new Vector3(cx, 2.58f, 22.58f), new Vector3(0.32f, 0.30f, 0.32f), laton, false));
             }
             MaterialesBase.Caja("FrisoPortada", portada, 0f, 8.15f, 23.4f, 16.4f, 0.90f, 1.44f, piedra);
             MaterialesBase.Caja("CornisaPortada", portada, 0f, 8.70f, 23.35f, 16.9f, 0.28f, 1.64f, hierro, false);
-            MaterialesBase.Caja("CintaHierroPortada", portada, 0f, 7.52f, 22.66f, 10.2f, 0.24f, 0.16f, hierro, false);
+            SinSombra(MaterialesBase.Caja("CintaHierroPortada", portada, 0f, 7.52f, 22.66f, 10.2f, 0.24f, 0.16f, hierro, false));
             // Rosetón calado de hierro sobre la clave del arco de entrada.
             for (int k = 0; k < 8; k++)
             {
                 float ang = k * 45f * Mathf.Deg2Rad;
-                MaterialesBase.Caja("RayoRosetonPort_" + k, portada,
+                SinSombra(MaterialesBase.Caja("RayoRosetonPort_" + k, portada,
                     Mathf.Cos(ang) * 0.42f, 8.15f + Mathf.Sin(ang) * 0.42f, 22.62f,
-                    0.56f, 0.08f, 0.10f, laton, false).localRotation = Quaternion.Euler(0f, 0f, k * 45f);
+                    0.56f, 0.08f, 0.10f, laton, false)).localRotation = Quaternion.Euler(0f, 0f, k * 45f);
             }
 
-            // Edificios vecinos de transición (Almacenes del Mundo 2 detrás y laterales de manzana en los flancos).
-            FabricaDeModelos.Almacen(portada, new Vector3(-16.5f, 0f, -2.0f), 45f);
-            FabricaDeModelos.Almacen(portada, new Vector3(16.5f, 0f, -2.0f), -45f);
-            FabricaDeModelos.Almacen(portada, new Vector3(-15.2f, 0f, 18.0f), 12f);
-            FabricaDeModelos.Almacen(portada, new Vector3(15.2f, 0f, 18.0f), -12f);
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Pasaje", "PortadaM3", portada,
+                portada.GetComponentsInChildren<MeshFilter>(false),
+                mf => mf.transform.position.x < -3f ? "O" : (mf.transform.position.x > 3f ? "E" : "C"),
+                contenedorLotes: portada, limpiarSobrantes: true);
+
+            // Edificios vecinos de transición (Almacenes del Mundo 2 detrás y laterales de manzana en los flancos;
+            // conservan sombra proyectada para mantener la sombra diagonal de llegada sobre la portada).
+            FabricaDeModelos.Almacen(portada, new Vector3(-16.5f, 0f, -2.0f), 45f, conColision: false, proyectarSombra: true);
+            FabricaDeModelos.Almacen(portada, new Vector3(16.5f, 0f, -2.0f), -45f, conColision: false, proyectarSombra: true);
+            FabricaDeModelos.Almacen(portada, new Vector3(-15.2f, 0f, 18.0f), 12f, conColision: false, proyectarSombra: true);
+            FabricaDeModelos.Almacen(portada, new Vector3(15.2f, 0f, 18.0f), -12f, conColision: false, proyectarSombra: true);
         }
 
         static void ConstruirVentanalAlto(Transform padre, float x, float z, float dirInterior, Material hierro, Material vidrio)
         {
-            MaterialesBase.Caja("MarcoVentAlto_" + x + "_" + z, padre, x, 5.65f, z, 0.10f, 2.3f, 4.4f, hierro, false);
+            SinSombra(MaterialesBase.Caja("MarcoVentAlto_" + x + "_" + z, padre, x, 5.65f, z, 0.10f, 2.3f, 4.4f, hierro, false));
             SinSombra(MaterialesBase.Caja("VidrioVentAlto_" + x + "_" + z, padre, x + dirInterior * 0.04f, 5.65f, z, 0.04f, 2.05f, 4.0f, vidrio, false));
-            MaterialesBase.Caja("ParteluzVent_" + x + "_" + z, padre, x + dirInterior * 0.07f, 5.65f, z, 0.06f, 2.15f, 0.08f, hierro, false);
+            SinSombra(MaterialesBase.Caja("ParteluzVent_" + x + "_" + z, padre, x + dirInterior * 0.07f, 5.65f, z, 0.06f, 2.15f, 0.08f, hierro, false));
         }
 
         static void ConstruirVentanalRotondaZ(Transform padre, float x, float z, float dirZ, Material hierro, Material vidrio, Material piedra)
         {
-            MaterialesBase.Caja("ImpostaEnl_" + x + "_" + z, padre, x, 4.08f, z, 3.6f, 0.22f, 0.24f, piedra, false);
-            MaterialesBase.Caja("MarcoVentEnl_" + x + "_" + z, padre, x, 5.65f, z, 2.85f, 2.25f, 0.10f, hierro, false);
+            SinSombra(MaterialesBase.Caja("ImpostaEnl_" + x + "_" + z, padre, x, 4.08f, z, 3.6f, 0.22f, 0.24f, piedra, false));
+            SinSombra(MaterialesBase.Caja("MarcoVentEnl_" + x + "_" + z, padre, x, 5.65f, z, 2.85f, 2.25f, 0.10f, hierro, false));
             SinSombra(MaterialesBase.Caja("VidrioVentEnl_" + x + "_" + z, padre, x, 5.65f, z + dirZ * 0.04f, 2.55f, 1.98f, 0.04f, vidrio, false));
-            MaterialesBase.Caja("ParteluzEnl_" + x + "_" + z, padre, x, 5.65f, z + dirZ * 0.07f, 0.08f, 2.08f, 0.06f, hierro, false);
+            SinSombra(MaterialesBase.Caja("ParteluzEnl_" + x + "_" + z, padre, x, 5.65f, z + dirZ * 0.07f, 0.08f, 2.08f, 0.06f, hierro, false));
         }
 
         static void ConstruirEscaparateAmbiente(
@@ -288,16 +337,16 @@ namespace PortSemblant.Edicion.Mundos
             e.SetPositionAndRotation(new Vector3(x, 0f, z), Quaternion.Euler(0f, giroY, 0f));
 
             // Vitrina honda abierta al frente (sin placa opaca tapando el interior) con zócalo, fondo oscuro, montantes y montante superior.
-            MaterialesBase.Caja("Zocalo", e, 0f, 0.36f, -0.02f, 4.5f, 0.72f, 0.62f, piedra, false);
-            MaterialesBase.Caja("Repisa", e, 0f, 0.75f, 0.02f, 4.6f, 0.08f, 0.74f, piedraClara, false);
-            MaterialesBase.Caja("FondoOscuro", e, 0f, 2.20f, -0.32f, 4.25f, 2.86f, 0.10f, maderaOsc, false);
-            MaterialesBase.Caja("TechoVitrina", e, 0f, 3.62f, -0.02f, 4.45f, 0.10f, 0.66f, maderaOsc, false);
-            MaterialesBase.Caja("MontanteI", e, -2.06f, 2.20f, 0.24f, 0.12f, 2.92f, 0.16f, hierro, false);
-            MaterialesBase.Caja("MontanteD", e, 2.06f, 2.20f, 0.24f, 0.12f, 2.92f, 0.16f, hierro, false);
-            MaterialesBase.Caja("TravesanoS", e, 0f, 3.66f, 0.24f, 4.6f, 0.14f, 0.26f, hierro, false);
-            MaterialesBase.Caja("TravesanoMontante", e, 0f, 3.16f, 0.24f, 4.10f, 0.07f, 0.08f, hierro, false);
+            SinSombra(MaterialesBase.Caja("Zocalo", e, 0f, 0.36f, -0.02f, 4.5f, 0.72f, 0.62f, piedra, false));
+            SinSombra(MaterialesBase.Caja("Repisa", e, 0f, 0.75f, 0.02f, 4.6f, 0.08f, 0.74f, piedraClara, false));
+            SinSombra(MaterialesBase.Caja("FondoOscuro", e, 0f, 2.20f, -0.32f, 4.25f, 2.86f, 0.10f, maderaOsc, false));
+            SinSombra(MaterialesBase.Caja("TechoVitrina", e, 0f, 3.62f, -0.02f, 4.45f, 0.10f, 0.66f, maderaOsc, false));
+            SinSombra(MaterialesBase.Caja("MontanteI", e, -2.06f, 2.20f, 0.24f, 0.12f, 2.92f, 0.16f, hierro, false));
+            SinSombra(MaterialesBase.Caja("MontanteD", e, 2.06f, 2.20f, 0.24f, 0.12f, 2.92f, 0.16f, hierro, false));
+            SinSombra(MaterialesBase.Caja("TravesanoS", e, 0f, 3.66f, 0.24f, 4.6f, 0.14f, 0.26f, hierro, false));
+            SinSombra(MaterialesBase.Caja("TravesanoMontante", e, 0f, 3.16f, 0.24f, 4.10f, 0.07f, 0.08f, hierro, false));
             SinSombra(MaterialesBase.Caja("MontanteVidrioSup", e, 0f, 3.40f, 0.24f, 3.96f, 0.42f, 0.03f, vidrio, false));
-            MaterialesBase.Caja("BarraLatonEsc", e, 0f, 0.84f, 0.28f, 3.96f, 0.04f, 0.04f, laton, false);
+            SinSombra(MaterialesBase.Caja("BarraLatonEsc", e, 0f, 0.84f, 0.28f, 3.96f, 0.04f, 0.04f, laton, false));
 
             // Contenido real dentro de cada escaparate: alterna modas (maniquí + sombreros) y relojería + postales repetidas.
             string prefabContenido = (semilla % 2 == 0) ? "Pasaje_Escaparate_Modas" : "Pasaje_Escaparate_Relojes";
@@ -315,18 +364,20 @@ namespace PortSemblant.Edicion.Mundos
             // Tejados de hierro, puestos en plano medio y grúas del puerto al fondo visibles desde el mirador (z = 121).
             Transform vista = MaterialesBase.Contenedor("Vista hacia el Mercado", padre);
             vista.localPosition = new Vector3(11.8f, -2.1f, 121f);
-            MaterialesBase.Caja("TerrazaBaja", vista, 8f, -0.5f, 0f, 24f, 1f, 32f, m.Claro, false);
-            FabricaDeModelos.ArcoMercado(vista, new Vector3(3.6f, 3.4f, -4.6f));
-            FabricaDeModelos.ArcoMercado(vista, new Vector3(3.6f, 3.4f, 4.6f));
-            FabricaDeModelos.CubiertaMercado(vista, new Vector3(1.2f, 1.3f, 0f), 0f);
-            MaterialesBase.Caja("ToldoLejanoA", vista, 1.8f, 1.2f, -5.8f, 3.8f, 0.14f, 2.4f, m.Toldo, false).localRotation = Quaternion.Euler(14f, 0f, 0f);
-            MaterialesBase.Caja("ToldoLejanoB", vista, 1.8f, 1.2f, 5.8f, 3.8f, 0.14f, 2.4f, m.Toldo, false).localRotation = Quaternion.Euler(14f, 0f, 0f);
+            SinSombra(MaterialesBase.Caja("TerrazaBaja", vista, 8f, -0.5f, 0f, 24f, 1f, 32f, m.Claro, false));
+            SinSombra(FabricaDeModelos.ArcoMercado(vista, new Vector3(3.6f, 3.4f, -4.6f)));
+            SinSombra(FabricaDeModelos.ArcoMercado(vista, new Vector3(3.6f, 3.4f, 4.6f)));
+            SinSombra(FabricaDeModelos.CubiertaMercado(vista, new Vector3(1.2f, 1.3f, 0f), 0f));
+            SinSombra(MaterialesBase.Caja("ToldoLejanoA", vista, 1.8f, 1.2f, -5.8f, 3.8f, 0.14f, 2.4f, m.Toldo, false)).localRotation = Quaternion.Euler(14f, 0f, 0f);
+            SinSombra(MaterialesBase.Caja("ToldoLejanoB", vista, 1.8f, 1.2f, 5.8f, 3.8f, 0.14f, 2.4f, m.Toldo, false)).localRotation = Quaternion.Euler(14f, 0f, 0f);
             // Plano de fondo al este: almacenes bajos, mástiles portuarios y colinas lejanas para dar profundidad al mirador.
-            FabricaDeModelos.Almacen(vista, new Vector3(14.0f, 0f, -8.5f), -90f);
-            FabricaDeModelos.Almacen(vista, new Vector3(14.0f, 0f, 8.5f), -90f);
-            MaterialesBase.Caja("MastilPuertoA", vista, 19.5f, 5.6f, -3.5f, 0.22f, 11.2f, 0.22f, materialesM3["hierro"], false);
-            MaterialesBase.Caja("MastilPuertoB", vista, 21.2f, 4.8f, 4.2f, 0.20f, 9.6f, 0.20f, materialesM3["hierro"], false);
-            MaterialesBase.Caja("VergaPuertoA", vista, 19.5f, 8.6f, -3.5f, 0.14f, 0.14f, 5.2f, materialesM3["hierro"], false);
+            FabricaDeModelos.Almacen(vista, new Vector3(14.0f, 0f, -8.5f), -90f, conColision: false, proyectarSombra: false);
+            FabricaDeModelos.Almacen(vista, new Vector3(14.0f, 0f, 8.5f), -90f, conColision: false, proyectarSombra: false);
+            Transform mastiles = MaterialesBase.Contenedor("MastilesPuerto", vista);
+            SinSombra(MaterialesBase.Caja("MastilPuertoA", mastiles, 19.5f, 5.6f, -3.5f, 0.22f, 11.2f, 0.22f, materialesM3["hierro"], false));
+            SinSombra(MaterialesBase.Caja("MastilPuertoB", mastiles, 21.2f, 4.8f, 4.2f, 0.20f, 9.6f, 0.20f, materialesM3["hierro"], false));
+            SinSombra(MaterialesBase.Caja("VergaPuertoA", mastiles, 19.5f, 8.6f, -3.5f, 0.14f, 0.14f, 5.2f, materialesM3["hierro"], false));
+            OptimizadorEscenas46.CombinarPorZonas("Pasaje", "MastilesMiradorM3", mastiles, mastiles.GetComponentsInChildren<MeshFilter>(false), _ => "M", contenedorLotes: mastiles, limpiarSobrantes: true);
         }
 
         static void ConstruirCartelPostalYMirada(Transform raiz, MaterialesBase m)
@@ -366,10 +417,11 @@ namespace PortSemblant.Edicion.Mundos
             // Visor rectangular de madera que sostiene hacia la llegada (gesto silencioso de «la que posa»).
             Transform visor = MaterialesBase.Contenedor("GestoVisorEncuadre", observador.transform);
             visor.localPosition = new Vector3(0f, 1.48f, 0.50f);
-            MaterialesBase.Caja("VisorSup", visor, 0f, 0.17f, 0f, 0.46f, 0.045f, 0.045f, hierro, false);
-            MaterialesBase.Caja("VisorInf", visor, 0f, -0.17f, 0f, 0.46f, 0.045f, 0.045f, hierro, false);
-            MaterialesBase.Caja("VisorIzq", visor, -0.21f, 0f, 0f, 0.045f, 0.36f, 0.045f, hierro, false);
-            MaterialesBase.Caja("VisorDer", visor, 0.21f, 0f, 0f, 0.045f, 0.36f, 0.045f, hierro, false);
+            SinSombra(MaterialesBase.Caja("VisorSup", visor, 0f, 0.17f, 0f, 0.46f, 0.045f, 0.045f, hierro, false));
+            SinSombra(MaterialesBase.Caja("VisorInf", visor, 0f, -0.17f, 0f, 0.46f, 0.045f, 0.045f, hierro, false));
+            SinSombra(MaterialesBase.Caja("VisorIzq", visor, -0.21f, 0f, 0f, 0.045f, 0.36f, 0.045f, hierro, false));
+            SinSombra(MaterialesBase.Caja("VisorDer", visor, 0.21f, 0f, 0f, 0.045f, 0.36f, 0.045f, hierro, false));
+            OptimizadorEscenas46.CombinarPorZonas("Pasaje", "VisorEncuadreM3", visor, visor.GetComponentsInChildren<MeshFilter>(false), _ => "V", contenedorLotes: visor, limpiarSobrantes: true);
 
             // Caballete callejero junto al observador con su cara dibujada (+Z) mirando directamente al jugador.
             Transform caballete = MaterialesBase.Contenedor("DibujoLaQuePosa", mirada);
@@ -378,15 +430,16 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("PataDibI", caballete, -0.42f, 0.85f, 0f, 0.06f, 1.72f, 0.06f, maderaOsc, false).localRotation = Quaternion.Euler(0f, 0f, -8f);
             MaterialesBase.Caja("PataDibD", caballete, 0.42f, 0.85f, 0f, 0.06f, 1.72f, 0.06f, maderaOsc, false).localRotation = Quaternion.Euler(0f, 0f, 8f);
             MaterialesBase.Caja("PataDibTras", caballete, 0f, 0.80f, -0.45f, 0.06f, 1.66f, 0.06f, maderaOsc, false).localRotation = Quaternion.Euler(18f, 0f, 0f);
-            MaterialesBase.Caja("TableroDibujo", caballete, 0f, 1.40f, 0.06f, 1.24f, 0.98f, 0.05f, m.Papel, false);
-            MaterialesBase.Caja("MarcoDibT", caballete, 0f, 1.75f, 0.105f, 0.96f, 0.045f, 0.02f, m.Tinta, false);
-            MaterialesBase.Caja("MarcoDibB", caballete, 0f, 1.05f, 0.105f, 0.96f, 0.045f, 0.02f, m.Tinta, false);
-            MaterialesBase.Caja("MarcoDibI", caballete, -0.46f, 1.40f, 0.105f, 0.045f, 0.74f, 0.02f, m.Tinta, false);
-            MaterialesBase.Caja("MarcoDibD", caballete, 0.46f, 1.40f, 0.105f, 0.045f, 0.74f, 0.02f, m.Tinta, false);
-            MaterialesBase.Caja("TrazoPoseCuerpo", caballete, 0f, 1.30f, 0.112f, 0.24f, 0.38f, 0.02f, m.Tinta, false).localRotation = Quaternion.Euler(0f, 0f, 8f);
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "TrazoPoseCabeza", caballete, new Vector3(0f, 1.58f, 0.112f), new Vector3(0.19f, 0.19f, 0.03f), m.Tinta, false);
-            MaterialesBase.Caja("TrazoPoseBrazo", caballete, 0.20f, 1.40f, 0.112f, 0.24f, 0.055f, 0.02f, m.Tinta, false).localRotation = Quaternion.Euler(0f, 0f, 26f);
+            SinSombra(MaterialesBase.Caja("TableroDibujo", caballete, 0f, 1.40f, 0.06f, 1.24f, 0.98f, 0.05f, m.Papel, false));
+            SinSombra(MaterialesBase.Caja("MarcoDibT", caballete, 0f, 1.75f, 0.105f, 0.96f, 0.045f, 0.02f, m.Tinta, false));
+            SinSombra(MaterialesBase.Caja("MarcoDibB", caballete, 0f, 1.05f, 0.105f, 0.96f, 0.045f, 0.02f, m.Tinta, false));
+            SinSombra(MaterialesBase.Caja("MarcoDibI", caballete, -0.46f, 1.40f, 0.105f, 0.045f, 0.74f, 0.02f, m.Tinta, false));
+            SinSombra(MaterialesBase.Caja("MarcoDibD", caballete, 0.46f, 1.40f, 0.105f, 0.045f, 0.74f, 0.02f, m.Tinta, false));
+            SinSombra(MaterialesBase.Caja("TrazoPoseCuerpo", caballete, 0f, 1.30f, 0.112f, 0.24f, 0.38f, 0.02f, m.Tinta, false)).localRotation = Quaternion.Euler(0f, 0f, 8f);
+            SinSombra(MaterialesBase.Pieza(PrimitiveType.Sphere, "TrazoPoseCabeza", caballete, new Vector3(0f, 1.58f, 0.112f), new Vector3(0.19f, 0.19f, 0.03f), m.Tinta, false));
+            SinSombra(MaterialesBase.Caja("TrazoPoseBrazo", caballete, 0.20f, 1.40f, 0.112f, 0.24f, 0.055f, 0.02f, m.Tinta, false)).localRotation = Quaternion.Euler(0f, 0f, 26f);
             MaterialesBase.Caja("RepisaDibujo", caballete, 0f, 0.89f, 0.10f, 1.30f, 0.06f, 0.12f, madera, false);
+            OptimizadorEscenas46.CombinarPorZonas("Pasaje", "DibujoLaQuePosaM3", caballete, caballete.GetComponentsInChildren<MeshFilter>(false), _ => "C", contenedorLotes: caballete, limpiarSobrantes: true);
 
             // Segunda habitante a distinta profundidad y en perfil, apoyada junto a la barandilla de la terraza.
             HabitanteEnEscena paseante = MontarPersonajes.CrearHabitante(
@@ -416,11 +469,11 @@ namespace PortSemblant.Edicion.Mundos
 
             Transform hojaIzq = MaterialesBase.Contenedor("HojaIzquierda", salida);
             hojaIzq.localPosition = new Vector3(-3.30f, 0f, 0f);
-            ConstruirHojaRejaPasaje(hojaIzq, 1f, hierro);
+            ConstruirHojaRejaPasaje(hojaIzq, 1f, hierro, "Izq");
 
             Transform hojaDer = MaterialesBase.Contenedor("HojaDerecha", salida);
             hojaDer.localPosition = new Vector3(3.30f, 0f, 0f);
-            ConstruirHojaRejaPasaje(hojaDer, -1f, hierro);
+            ConstruirHojaRejaPasaje(hojaDer, -1f, hierro, "Der");
 
             // Colisionador de cierre mientras no se haya rehecho la postal clave.
             var bloqueoGo = new GameObject("BloqueoSalida");
@@ -441,6 +494,7 @@ namespace PortSemblant.Edicion.Mundos
             medUmbralPint.localPosition = new Vector3(-1.05f, 6.2f, -0.38f);
             MaterialesBase.Pieza(PrimitiveType.Sphere, "MedallonFondoEscaparate", medUmbralPint, Vector3.zero, new Vector3(0.96f, 0.66f, 0.14f), m.Papel, false);
             MaterialesBase.Caja("MedallonMarcoEsc", medUmbralPint, 0f, 0f, -0.08f, 0.56f, 0.36f, 0.04f, m.Tinta, false);
+            SinSombra(medUmbralPint);
             medUmbralPint.gameObject.SetActive(false);
 
             MaterialesBase.Caja("MarcoMedallonSal", salida, 1.05f, 6.2f, -0.34f, 1.14f, 0.78f, 0.05f, laton, false);
@@ -452,6 +506,8 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Pieza(PrimitiveType.Sphere, "MedallonVendedoraCabeza", medClavePint, new Vector3(-0.06f, 0.16f, -0.09f), new Vector3(0.13f, 0.13f, 0.04f), m.Tinta, false);
             MaterialesBase.Caja("MedallonVendedoraCuerpo", medClavePint, -0.06f, -0.06f, -0.09f, 0.16f, 0.26f, 0.03f, m.Tinta, false);
             MaterialesBase.Caja("MedallonVendedoraBandeja", medClavePint, 0.14f, 0.01f, -0.09f, 0.28f, 0.05f, 0.03f, m.Tinta, false);
+            SinSombra(medClavePint);
+            OptimizadorEscenas46.CombinarPorZonas("Pasaje", "MedallonM3_Clave", medClavePint, medClavePint.GetComponentsInChildren<MeshFilter>(false), _ => "M", contenedorLotes: medClavePint, limpiarSobrantes: true);
             GameObject medPint = medClavePint.gameObject;
             medPint.SetActive(false);
 
@@ -473,9 +529,9 @@ namespace PortSemblant.Edicion.Mundos
             foreach (float sx in new[] { -5.8f, 5.8f })
             {
                 MaterialesBase.Caja("MureteSal_" + sx, vistaFinal, sx, 0.42f, 5.6f, 0.42f, 0.84f, 11.4f, piedra, false);
-                MaterialesBase.Caja("PasamanoSal_" + sx, vistaFinal, sx, 1.24f, 5.6f, 0.12f, 0.08f, 11.4f, hierro, false);
+                SinSombra(MaterialesBase.Caja("PasamanoSal_" + sx, vistaFinal, sx, 1.24f, 5.6f, 0.12f, 0.08f, 11.4f, hierro, false));
                 for (int dz = 1; dz <= 10; dz += 2)
-                    MaterialesBase.Caja($"BarroteSal_{sx}_{dz}", vistaFinal, sx, 1.02f, dz, 0.07f, 0.42f, 0.07f, hierro, false);
+                    SinSombra(MaterialesBase.Caja($"BarroteSal_{sx}_{dz}", vistaFinal, sx, 1.02f, dz, 0.07f, 0.42f, 0.07f, hierro, false));
             }
 
             // Plano medio: escalinata monumental con zancas laterales, rellanos y faroles subiendo hacia la Ciudad Alta.
@@ -483,31 +539,43 @@ namespace PortSemblant.Edicion.Mundos
             {
                 float yEsc = 0.22f + i * 0.42f;
                 float zEsc = 11.6f + i * 1.45f;
-                MaterialesBase.Caja("EscalonCiudadAlta_" + i, vistaFinal, 0f, yEsc, zEsc, 13.6f, 0.46f, 1.55f, piedraClara, false);
+                SinSombra(MaterialesBase.Caja("EscalonCiudadAlta_" + i, vistaFinal, 0f, yEsc, zEsc, 13.6f, 0.46f, 1.55f, piedraClara, false));
                 // Zancas escalonadas a izquierda y derecha.
-                MaterialesBase.Caja("ZancaOeste_" + i, vistaFinal, -7.2f, yEsc + 0.55f, zEsc, 0.72f, 1.45f, 1.58f, piedra, false);
-                MaterialesBase.Caja("ZancaEste_" + i, vistaFinal, 7.2f, yEsc + 0.55f, zEsc, 0.72f, 1.45f, 1.58f, piedra, false);
+                SinSombra(MaterialesBase.Caja("ZancaOeste_" + i, vistaFinal, -7.2f, yEsc + 0.55f, zEsc, 0.72f, 1.45f, 1.58f, piedra, false));
+                SinSombra(MaterialesBase.Caja("ZancaEste_" + i, vistaFinal, 7.2f, yEsc + 0.55f, zEsc, 0.72f, 1.45f, 1.58f, piedra, false));
             }
-            FabricaDeModelos.Farol(vistaFinal, new Vector3(-7.2f, 3.6f, 20.5f), 0f);
-            FabricaDeModelos.Farol(vistaFinal, new Vector3(7.2f, 3.6f, 20.5f), 0f);
+            SinSombra(FabricaDeModelos.Farol(vistaFinal, new Vector3(-7.2f, 3.6f, 20.5f), 0f, conColision: false));
+            SinSombra(FabricaDeModelos.Farol(vistaFinal, new Vector3(7.2f, 3.6f, 20.5f), 0f, conColision: false));
 
             // Fondo monumental: plataforma alta + Biblioteca de Hierro (FBX articulado) + grúa portuaria + colinas del cuerpo tendido.
-            MaterialesBase.Caja("BaseCiudadAlta", vistaFinal, 0f, 1.6f, 29.5f, 44f, 3.2f, 18f, piedra, false);
-            InstanciarModelo3("Pasaje_Biblioteca_Remate", vistaFinal, new Vector3(0f, 3.2f, 31.5f), 0f, "BibliotecaDeHierroCiudadAlta", conColision: false);
+            SinSombra(MaterialesBase.Caja("BaseCiudadAlta", vistaFinal, 0f, 1.6f, 29.5f, 44f, 3.2f, 18f, piedra, false));
+            InstanciarModelo3("Pasaje_Biblioteca_Remate", vistaFinal, new Vector3(0f, 3.2f, 31.5f), 0f, "BibliotecaDeHierroCiudadAlta", conColision: false, proyectarSombra: false);
 
             // Silueta de la grúa de la Ciudad Alta al flanco oeste y arcos de galería alta al este.
-            MaterialesBase.Caja("MastilGrua", vistaFinal, -15.5f, 10.5f, 25f, 0.58f, 17f, 0.58f, hierro, false);
-            MaterialesBase.Caja("PlumaGrua", vistaFinal, -10.8f, 18.0f, 25f, 11.8f, 0.48f, 0.48f, hierro, false).localRotation = Quaternion.Euler(0f, 0f, 12f);
-            MaterialesBase.Caja("CableGrua", vistaFinal, -5.6f, 15.2f, 25f, 0.08f, 7.2f, 0.08f, hierro, false);
-            FabricaDeModelos.Almacen(vistaFinal, new Vector3(17.5f, 3.2f, 28.0f), -25f);
+            SinSombra(MaterialesBase.Caja("MastilGrua", vistaFinal, -15.5f, 10.5f, 25f, 0.58f, 17f, 0.58f, hierro, false));
+            SinSombra(MaterialesBase.Caja("PlumaGrua", vistaFinal, -10.8f, 18.0f, 25f, 11.8f, 0.48f, 0.48f, hierro, false)).localRotation = Quaternion.Euler(0f, 0f, 12f);
+            SinSombra(MaterialesBase.Caja("CableGrua", vistaFinal, -5.6f, 15.2f, 25f, 0.08f, 7.2f, 0.08f, hierro, false));
+            FabricaDeModelos.Almacen(vistaFinal, new Vector3(17.5f, 3.2f, 28.0f), -25f, conColision: false, proyectarSombra: false);
             FabricaDeModelos.ColinasDeFondo(vistaFinal, new Vector3(0f, -1.5f, 150f));
+
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Pasaje", "VistaFinalM3", vistaFinal,
+                vistaFinal.GetComponentsInChildren<MeshFilter>(false),
+                mf =>
+                {
+                    Vector3 p = mf.transform.position;
+                    if (p.z < ZSalida + 11.2f) return p.x < 0f ? "BarO" : "BarE";
+                    if (p.z < ZSalida + 22.5f) return "Esc";
+                    return "Fondo";
+                },
+                contenedorLotes: vistaFinal, limpiarSobrantes: true);
 
             var compSalida = salida.gameObject.AddComponent<SalidaDeMundo>();
             compSalida.Preparar(IdMundo, hojaIzq, hojaDer, bloqueoCol, cinta.gameObject, medallones, ZPasoCompletado);
             compSalida.ConfigurarDestino(NombreSiguiente, enDireccionLocal: false);
         }
 
-        static void ConstruirHojaRejaPasaje(Transform pivote, float direccion, Material hierro)
+        static void ConstruirHojaRejaPasaje(Transform pivote, float direccion, Material hierro, string sufijo)
         {
             const float ancho = 3.22f;
             MaterialesBase.Caja("BarraSup", pivote, direccion * ancho * 0.5f, 4.10f, 0f, ancho, 0.12f, 0.10f, hierro, false);
@@ -515,6 +583,7 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("BarraInf", pivote, direccion * ancho * 0.5f, 0.28f, 0f, ancho, 0.12f, 0.10f, hierro, false);
             for (int i = 0; i <= 6; i++)
                 MaterialesBase.Caja("Barrote_" + i, pivote, direccion * (0.18f + i * 0.48f), 2.20f, 0f, 0.07f, 4.10f, 0.07f, hierro, false);
+            OptimizadorEscenas46.CombinarPorZonas("Pasaje", "HojaRejaM3_" + sufijo, pivote, pivote.GetComponentsInChildren<MeshFilter>(false), _ => sufijo, contenedorLotes: pivote, limpiarSobrantes: true);
         }
 
         static void ConstruirEncuadresPasaje(Transform raiz)

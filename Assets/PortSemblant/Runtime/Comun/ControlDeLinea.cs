@@ -104,15 +104,20 @@ namespace PortSemblant.Comun
                     bloqueado: true,
                     usaMandoActual: usaMando);
 
-            bool ignorarRaton = !cursorCapturado && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
-            bool esRatonPrincipal = accionPrincipal?.activeControl?.device is Mouse;
-            bool pulso = accionPrincipal != null && accionPrincipal.WasPressedThisFrame() && !(esRatonPrincipal && ignorarRaton);
+            bool pulsoCrudo = accionPrincipal != null && accionPrincipal.WasPressedThisFrame();
             bool solto = accionPrincipal != null && accionPrincipal.WasReleasedThisFrame();
-            bool mantenido = accionPrincipal != null && accionPrincipal.IsPressed() && !(esRatonPrincipal && ignorarRaton);
-
+            bool mantenidoCrudo = accionPrincipal != null && accionPrincipal.IsPressed();
             bool secundario = accionSecundaria != null && accionSecundaria.WasPressedThisFrame();
-            bool esRatonCancelar = accionCancelar?.activeControl?.device is Mouse;
-            bool cancelar = accionCancelar != null && accionCancelar.WasPressedThisFrame() && !(esRatonCancelar && ignorarRaton);
+            bool cancelarCrudo = accionCancelar != null && accionCancelar.WasPressedThisFrame();
+
+            bool esRatonPrincipal = (pulsoCrudo || mantenidoCrudo) && accionPrincipal.activeControl?.device is Mouse;
+            bool esRatonCancelar = cancelarCrudo && accionCancelar.activeControl?.device is Mouse;
+            bool ignorarRaton = !cursorCapturado && (esRatonPrincipal || esRatonCancelar)
+                && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
+
+            bool pulso = pulsoCrudo && !(esRatonPrincipal && ignorarRaton);
+            bool mantenido = mantenidoCrudo && !(esRatonPrincipal && ignorarRaton);
+            bool cancelar = cancelarCrudo && !(esRatonCancelar && ignorarRaton);
 
             if (pulso && accionPrincipal?.activeControl?.device is Gamepad) usaMando = true;
             else if (pulso && accionPrincipal?.activeControl?.device is Keyboard or Mouse) usaMando = false;

@@ -936,6 +936,11 @@ namespace PortSemblant.Edicion.Mundos
             Directory.CreateDirectory(MaterialesBase.CarpetaMallas);
             string ruta = MaterialesBase.CarpetaMallas + nombre + ".asset";
             Mesh existente = AssetDatabase.LoadAssetAtPath<Mesh>(ruta);
+            if (existente && existente.vertexCount > 0)
+            {
+                UnityEngine.Object.DestroyImmediate(mesh);
+                return existente;
+            }
             if (!existente)
             {
                 AssetDatabase.CreateAsset(mesh, ruta);

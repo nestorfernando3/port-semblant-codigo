@@ -33,9 +33,20 @@ namespace PortSemblant
         Vector3[] normales;
         bool visible;
 
+        bool geomValida;
+        CaminoDeTinta ultCamino;
+        float ultDistancia;
+        float ultPresenciaGeom;
+        float ultMagEstGeom;
+        bool ultReducirGeom;
+
+        bool mpbValido;
+        float ultPresencia, ultEstiramiento, ultRapidez, ultApertura, ultCargaTinta, ultPoseReducida, ultCantPig;
+        Color ultPigmento;
+
         public bool Visible => visible && renderizador && renderizador.enabled;
         public MeshRenderer Renderizador => renderizador;
-        public int CantidadTriangulos => malla ? malla.triangles.Length / 3 : 0;
+        public int CantidadTriangulos => malla ? (int)(malla.GetIndexCount(0) / 3) : 0;
 
         void Awake() => AsegurarPreparado();
 
@@ -108,7 +119,9 @@ namespace PortSemblant
         public void Ocultar()
         {
             visible = false;
-            if (renderizador) renderizador.enabled = false;
+            geomValida = false;
+            mpbValido = false;
+            if (renderizador && renderizador.enabled) renderizador.enabled = false;
         }
 
         /// <summary>
@@ -133,69 +146,120 @@ namespace PortSemblant
             }
 
             visible = true;
-            if (renderizador) renderizador.enabled = true;
-
-            camino.Evaluar(distanciaEnCamino, out Vector3 centroW, out Vector3 normalCentro, out Vector3 tangenteCentro);
-            transform.SetPositionAndRotation(centroW, Quaternion.identity);
-            Matrix4x4 mInv = transform.worldToLocalMatrix;
+            if (renderizador && !renderizador.enabled) renderizador.enabled = true;
 
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             float magEst = reducir ? (rapidez > 0.15f ? 0.50f : 0f) : Mathf.Abs(estiramiento);
-            float anchoBase = Mathf.Clamp(camino.Ancho * 1.78f, 0.84f, 1.24f) * Mathf.Lerp(0.45f, 1.0f, presencia);
-            float largoBase = Mathf.Lerp(1.12f, 1.84f, magEst) * Mathf.Lerp(0.45f, 1.0f, presencia);
 
-            int idx = 0;
-            for (int r = 0; r <= Filas; r++)
+            bool cambioGeom = !geomValida
+                || ultCamino != camino
+                || Mathf.Abs(distanciaEnCamino - ultDistancia) > 0.0005f
+                || Mathf.Abs(presencia - ultPresenciaGeom) > 0.0005f
+                || Mathf.Abs(magEst - ultMagEstGeom) > 0.0005f
+                || ultReducirGeom != reducir;
+
+            if (cambioGeom)
             {
-                float v = r / (float)Filas - 0.5f;
-                float sMuestra = distanciaEnCamino + v * largoBase;
-                Vector3 pFila, nFila, tFila;
-                if (sMuestra < 0f)
+                camino.Evaluar(distanciaEnCamino, out Vector3 centroW, out Vector3 normalCentro, out Vector3 tangenteCentro);
+                transform.SetPositionAndRotation(centroW, Quaternion.identity);
+                Matrix4x4 mInv = transform.worldToLocalMatrix;
+
+                float anchoBase = Mathf.Clamp(camino.Ancho * 1.78f, 0.84f, 1.24f) * Mathf.Lerp(0.45f, 1.0f, presencia);
+                float largoBase = Mathf.Lerp(1.12f, 1.84f, magEst) * Mathf.Lerp(0.45f, 1.0f, presencia);
+
+                int idx = 0;
+                for (int r = 0; r <= Filas; r++)
                 {
-                    camino.Evaluar(0f, out pFila, out nFila, out tFila);
-                    pFila += tFila * sMuestra;
-                }
-                else if (sMuestra > camino.LongitudTotal)
-                {
-                    camino.Evaluar(camino.LongitudTotal, out pFila, out nFila, out tFila);
-                    pFila += tFila * (sMuestra - camino.LongitudTotal);
-                }
-                else
-                {
-                    camino.Evaluar(sMuestra, out pFila, out nFila, out tFila);
+                    float v = r / (float)Filas - 0.5f;
+                    float sMuestra = distanciaEnCamino + v * largoBase;
+                    Vector3 pFila, nFila, tFila;
+                    if (sMuestra < 0f)
+                    {
+                        camino.Evaluar(0f, out pFila, out nFila, out tFila);
+                        pFila += tFila * sMuestra;
+                    }
+                    else if (sMuestra > camino.LongitudTotal)
+                    {
+                        camino.Evaluar(camino.LongitudTotal, out pFila, out nFila, out tFila);
+                        pFila += tFila * (sMuestra - camino.LongitudTotal);
+                    }
+                    else
+                    {
+                        camino.Evaluar(sMuestra, out pFila, out nFila, out tFila);
+                    }
+
+                    Vector3 der = Vector3.Cross(nFila, tFila);
+                    if (der.sqrMagnitude < 0.0001f) der = Vector3.Cross(normalCentro, tangenteCentro);
+                    if (der.sqrMagnitude < 0.0001f) der = Vector3.right;
+                    der.Normalize();
+
+                    Vector3 nLocal = mInv.MultiplyVector(nFila).normalized;
+                    for (int c = 0; c <= Columnas; c++)
+                    {
+                        float u = c / (float)Columnas - 0.5f;
+                        Vector3 posW = pFila + der * (u * anchoBase) + nFila * DesplazamientoSobreVeta;
+                        vertices[idx] = mInv.MultiplyPoint3x4(posW);
+                        normales[idx] = nLocal;
+                        idx++;
+                    }
                 }
 
-                Vector3 der = Vector3.Cross(nFila, tFila);
-                if (der.sqrMagnitude < 0.0001f) der = Vector3.Cross(normalCentro, tangenteCentro);
-                if (der.sqrMagnitude < 0.0001f) der = Vector3.right;
-                der.Normalize();
+                malla.SetVertices(vertices);
+                malla.SetNormals(normales);
+                malla.RecalculateBounds();
 
-                Vector3 nLocal = mInv.MultiplyVector(nFila).normalized;
-                for (int c = 0; c <= Columnas; c++)
-                {
-                    float u = c / (float)Columnas - 0.5f;
-                    Vector3 posW = pFila + der * (u * anchoBase) + nFila * DesplazamientoSobreVeta;
-                    vertices[idx] = mInv.MultiplyPoint3x4(posW);
-                    normales[idx] = nLocal;
-                    idx++;
-                }
+                geomValida = true;
+                ultCamino = camino;
+                ultDistancia = distanciaEnCamino;
+                ultPresenciaGeom = presencia;
+                ultMagEstGeom = magEst;
+                ultReducirGeom = reducir;
             }
 
-            malla.SetVertices(vertices);
-            malla.SetNormals(normales);
-            malla.RecalculateBounds();
+            float pClamp = Mathf.Clamp01(presencia);
+            float eClamp = Mathf.Clamp(estiramiento, -1f, 1f);
+            float rClamp = Mathf.Clamp01(rapidez);
+            float aClamp = Mathf.Clamp(aperturaCabeza, 0.08f, 0.45f);
+            float cClamp = Mathf.Clamp01(cargaTinta);
+            float poseRed = rapidez > 0.15f ? 1f : 0f;
+            float pigClamp = Mathf.Clamp01(intensidadPigmento);
 
-            bloque ??= new MaterialPropertyBlock();
-            renderizador.GetPropertyBlock(bloque);
-            bloque.SetFloat(IdPresencia, Mathf.Clamp01(presencia));
-            bloque.SetFloat(IdEstiramiento, Mathf.Clamp(estiramiento, -1f, 1f));
-            bloque.SetFloat(IdRapidez, Mathf.Clamp01(rapidez));
-            bloque.SetFloat(IdApertura, Mathf.Clamp(aperturaCabeza, 0.08f, 0.45f));
-            bloque.SetFloat(IdCargaTinta, Mathf.Clamp01(cargaTinta));
-            bloque.SetFloat(IdPoseReducida, rapidez > 0.15f ? 1f : 0f);
-            bloque.SetColor(IdPigmentoMancha, pigmento.linear);
-            bloque.SetFloat(IdCantidadMancha, Mathf.Clamp01(intensidadPigmento));
-            renderizador.SetPropertyBlock(bloque);
+            bool cambioMpb = !mpbValido
+                || Mathf.Abs(pClamp - ultPresencia) > 0.0005f
+                || Mathf.Abs(eClamp - ultEstiramiento) > 0.0005f
+                || Mathf.Abs(rClamp - ultRapidez) > 0.0005f
+                || Mathf.Abs(aClamp - ultApertura) > 0.0005f
+                || Mathf.Abs(cClamp - ultCargaTinta) > 0.0005f
+                || poseRed != ultPoseReducida
+                || Mathf.Abs(pigClamp - ultCantPig) > 0.0005f
+                || Mathf.Abs(pigmento.r - ultPigmento.r) > 0.0005f
+                || Mathf.Abs(pigmento.g - ultPigmento.g) > 0.0005f
+                || Mathf.Abs(pigmento.b - ultPigmento.b) > 0.0005f;
+
+            if (cambioMpb)
+            {
+                bloque ??= new MaterialPropertyBlock();
+                renderizador.GetPropertyBlock(bloque);
+                bloque.SetFloat(IdPresencia, pClamp);
+                bloque.SetFloat(IdEstiramiento, eClamp);
+                bloque.SetFloat(IdRapidez, rClamp);
+                bloque.SetFloat(IdApertura, aClamp);
+                bloque.SetFloat(IdCargaTinta, cClamp);
+                bloque.SetFloat(IdPoseReducida, poseRed);
+                bloque.SetColor(IdPigmentoMancha, pigmento.linear);
+                bloque.SetFloat(IdCantidadMancha, pigClamp);
+                renderizador.SetPropertyBlock(bloque);
+
+                mpbValido = true;
+                ultPresencia = pClamp;
+                ultEstiramiento = eClamp;
+                ultRapidez = rClamp;
+                ultApertura = aClamp;
+                ultCargaTinta = cClamp;
+                ultPoseReducida = poseRed;
+                ultCantPig = pigClamp;
+                ultPigmento = pigmento;
+            }
         }
     }
 }

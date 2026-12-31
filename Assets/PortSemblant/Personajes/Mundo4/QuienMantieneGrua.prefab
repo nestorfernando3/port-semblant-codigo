@@ -269,9 +269,9 @@ SkinnedMeshRenderer:
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
+  m_MotionVectors: 2
+  m_LightProbeUsage: 0
+  m_ReflectionProbeUsage: 0
   m_RayTracingMode: 3
   m_RayTraceProcedural: 0
   m_RayTracingAccelStructBuildFlagsOverride: 0
@@ -312,8 +312,8 @@ SkinnedMeshRenderer:
   m_MaskInteraction: 0
   serializedVersion: 2
   m_Quality: 4
-  m_UpdateWhenOffscreen: 1
-  m_SkinnedMotionVectors: 1
+  m_UpdateWhenOffscreen: 0
+  m_SkinnedMotionVectors: 0
   m_Mesh: {fileID: 6875221900043484433, guid: e3ca38cfbd551488ea32a3f862e1c8c6, type: 3}
   m_Bones:
   - {fileID: 9106909132873086446}

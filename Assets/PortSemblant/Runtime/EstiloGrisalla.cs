@@ -40,20 +40,33 @@ namespace PortSemblant
         public Color tinta = new(0.05f, 0.05f, 0.065f);
         [Range(0f, 1f)] public float niebla = 0.84f;
 
+        static readonly int IdPigmento = Shader.PropertyToID("_PSPigmento");
+        static readonly int IdOleo = Shader.PropertyToID("_PSOleo");
+        static readonly int IdBandas = Shader.PropertyToID("_PSBandas");
+        static readonly int IdTonos = Shader.PropertyToID("_PSTonos");
+        static readonly int IdPincel = Shader.PropertyToID("_PSPincel");
+        static readonly int IdEscala = Shader.PropertyToID("_PSEscala");
+        static readonly int IdPapel = Shader.PropertyToID("_PSPapel");
+        static readonly int IdTinta = Shader.PropertyToID("_PSTinta");
+        static readonly int IdNiebla = Shader.PropertyToID("_PSNiebla");
+        static readonly int IdNocheCielo = Shader.PropertyToID("_PSNocheCielo");
+        static readonly int IdLinea = Shader.PropertyToID("_PSLinea");
+        static readonly int IdLinea2 = Shader.PropertyToID("_PSLinea2");
+
         public void Aplicar()
         {
-            Shader.SetGlobalTexture("_PSPigmento", pigmento);
-            if (oleo) Shader.SetGlobalTexture("_PSOleo", oleo);
-            Shader.SetGlobalVector("_PSBandas", new Vector4(umbralSombra, umbralLuz, suavidad, irregularidad));
-            Shader.SetGlobalVector("_PSTonos", new Vector4(tonoSombra, tonoMedio, charco, quiebreSombra));
-            Shader.SetGlobalVector("_PSPincel", new Vector4(mancha, trazo, grano, seco));
-            Shader.SetGlobalVector("_PSEscala", new Vector4(escalaPincel, escalaGrano, 7f, variacionPorObjeto));
-            Shader.SetGlobalVector("_PSPapel", papel);   // en espacio perceptual, sin conversión
-            Shader.SetGlobalVector("_PSTinta", tinta);
-            Shader.SetGlobalFloat("_PSNiebla", niebla);
-            Shader.SetGlobalFloat("_PSNocheCielo", 0f);
-            Shader.SetGlobalVector("_PSLinea", new Vector4(grosor, desvio, rotura, opacidad));
-            Shader.SetGlobalVector("_PSLinea2", new Vector4(redibujos, desfase, 260f, 0f));
+            Shader.SetGlobalTexture(IdPigmento, pigmento);
+            if (oleo) Shader.SetGlobalTexture(IdOleo, oleo);
+            Shader.SetGlobalVector(IdBandas, new Vector4(umbralSombra, umbralLuz, suavidad, irregularidad));
+            Shader.SetGlobalVector(IdTonos, new Vector4(tonoSombra, tonoMedio, charco, quiebreSombra));
+            Shader.SetGlobalVector(IdPincel, new Vector4(mancha, trazo, grano, seco));
+            Shader.SetGlobalVector(IdEscala, new Vector4(escalaPincel, escalaGrano, 7f, variacionPorObjeto));
+            Shader.SetGlobalVector(IdPapel, papel);   // en espacio perceptual, sin conversión
+            Shader.SetGlobalVector(IdTinta, tinta);
+            Shader.SetGlobalFloat(IdNiebla, niebla);
+            Shader.SetGlobalFloat(IdNocheCielo, 0f);
+            Shader.SetGlobalVector(IdLinea, new Vector4(grosor, desvio, rotura, opacidad));
+            Shader.SetGlobalVector(IdLinea2, new Vector4(redibujos, desfase, 260f, 0f));
         }
 
         void OnValidate() { if (pigmento) Aplicar(); }

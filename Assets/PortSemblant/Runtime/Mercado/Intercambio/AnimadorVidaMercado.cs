@@ -23,6 +23,8 @@ namespace PortSemblant.Mercado.Intercambio
         Quaternion[] rotBaseDelantales = Array.Empty<Quaternion>();
         Vector3[] escalaBaseBrillos = Array.Empty<Vector3>();
         Camera camCache;
+        bool reducidoCongelado;
+        Vector3 ultimaCamPosReducido;
 
         public int TotalVaporesFreidor => vaporesFreidor?.Length ?? 0;
         public int TotalVaporesHielo => vaporesHielo?.Length ?? 0;
@@ -57,14 +59,38 @@ namespace PortSemblant.Mercado.Intercambio
 
         void LateUpdate()
         {
+            if (Time.timeScale <= 0.001f) return;
             if (!camCache || !camCache.isActiveAndEnabled) camCache = Camera.main;
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
-            float t = reducir ? 0f : Time.time;
+
+            if (reducir)
+            {
+                if (!reducidoCongelado)
+                {
+                    AnimarVaporFreidor(0f, camCache);
+                    AnimarVaporHielo(0f, camCache);
+                    reducidoCongelado = true;
+                    ultimaCamPosReducido = camCache ? camCache.transform.position : Vector3.zero;
+                }
+                else if (camCache && (camCache.transform.position - ultimaCamPosReducido).sqrMagnitude > 0.0004f)
+                {
+                    ultimaCamPosReducido = camCache.transform.position;
+                    for (int i = 0; i < vaporesFreidor.Length; i++)
+                    {
+                        Transform v = vaporesFreidor[i];
+                        if (!v) continue;
+                        float u = Mathf.Repeat(i / (float)vaporesFreidor.Length, 1f);
+                        OrientarACamara(v, camCache, (i * 37f + u * 35f) % 360f);
+                    }
+                }
+                return;
+            }
+
+            reducidoCongelado = false;
+            float t = Time.time;
 
             AnimarVaporFreidor(t, camCache);
             AnimarVaporHielo(t, camCache);
-
-            if (reducir) return;
 
             for (int i = 0; i < delantalesColgados.Length; i++)
             {

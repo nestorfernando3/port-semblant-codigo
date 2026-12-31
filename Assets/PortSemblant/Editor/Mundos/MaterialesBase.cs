@@ -99,6 +99,7 @@ namespace PortSemblant.Edicion.Mundos
 
         public static void GuardarEscena(Scene escena, string nombre)
         {
+            OptimizadorEscenas46.AplicarHigieneDeEscena(escena);
             if (!EditorSceneManager.SaveScene(escena, CarpetaEscenas + nombre + ".unity"))
                 throw new IOException("No se pudo guardar la escena " + nombre);
         }
@@ -129,10 +130,41 @@ namespace PortSemblant.Edicion.Mundos
 
         public static Transform Pieza(PrimitiveType tipo, string nombre, Transform padre, Vector3 posicion, Vector3 escala, Material m, bool colision)
         {
-            GameObject go = GameObject.CreatePrimitive(tipo);
-            go.name = nombre;
-            if (!colision) Object.DestroyImmediate(go.GetComponent<Collider>());
-            go.GetComponent<Renderer>().sharedMaterial = m;
+            GameObject go;
+            if (!colision && tipo == PrimitiveType.Sphere)
+            {
+                float maxEsc = Mathf.Max(Mathf.Abs(escala.x), Mathf.Max(Mathf.Abs(escala.y), Mathf.Abs(escala.z)));
+                Mesh malla = maxEsc <= 0.12f
+                    ? OptimizadorEscenas46.MallaGranoBajo()
+                    : (maxEsc <= 1.6f ? OptimizadorEscenas46.MallaEsferaBaja() : OptimizadorEscenas46.MallaEsferaMedia());
+                go = new GameObject(nombre);
+                go.AddComponent<MeshFilter>().sharedMesh = malla;
+                go.AddComponent<MeshRenderer>();
+            }
+            else if (!colision && tipo == PrimitiveType.Cylinder &&
+                     Mathf.Max(Mathf.Abs(escala.x), Mathf.Max(Mathf.Abs(escala.y), Mathf.Abs(escala.z))) <= 0.9f)
+            {
+                go = new GameObject(nombre);
+                go.AddComponent<MeshFilter>().sharedMesh = OptimizadorEscenas46.MallaCilindro12();
+                go.AddComponent<MeshRenderer>();
+            }
+            else
+            {
+                go = GameObject.CreatePrimitive(tipo);
+                go.name = nombre;
+                if (!colision) Object.DestroyImmediate(go.GetComponent<Collider>());
+            }
+
+            Renderer r = go.GetComponent<Renderer>();
+            r.sharedMaterial = m;
+            r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            r.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            if (m && m.shader && m.shader.name == "PortSemblant/Impreso")
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
             go.transform.SetParent(padre, false);
             go.transform.localPosition = posicion;
             go.transform.localScale = escala;
@@ -175,10 +207,11 @@ namespace PortSemblant.Edicion.Mundos
 
         public void Pez(Transform padre, Vector3 pos, float giro, float escala)
         {
-            Malla("Pez", padre, MallaPez, pos, giro, Vector3.one * escala, PezS);
+            Transform cuerpo = Malla("Pez", padre, MallaPez, pos, giro, Vector3.one * escala, PezS);
+            OptimizadorEscenas46.ApagarSombraEn(cuerpo);
             Vector3 ojo = pos + Quaternion.Euler(0f, 0f, giro) * new Vector3(-0.62f, 0.07f, 0f) * escala;
-            Pieza(PrimitiveType.Sphere, "Ojo", padre, ojo + Vector3.forward * 0.012f, new Vector3(0.24f, 0.26f, 0.03f) * Mathf.Max(escala, 0.42f), OjoS, false);
-            Pieza(PrimitiveType.Sphere, "Pupila", padre, ojo + Vector3.forward * 0.024f, new Vector3(0.09f, 0.11f, 0.02f) * Mathf.Max(escala, 0.42f), PupilaS, false);
+            OptimizadorEscenas46.ApagarSombraEn(Pieza(PrimitiveType.Sphere, "Ojo", padre, ojo + Vector3.forward * 0.012f, new Vector3(0.24f, 0.26f, 0.03f) * Mathf.Max(escala, 0.42f), OjoS, false));
+            OptimizadorEscenas46.ApagarSombraEn(Pieza(PrimitiveType.Sphere, "Pupila", padre, ojo + Vector3.forward * 0.024f, new Vector3(0.09f, 0.11f, 0.02f) * Mathf.Max(escala, 0.42f), PupilaS, false));
         }
 
         public static Transform Malla(string nombre, Transform padre, Mesh malla, Vector3 pos, float giro, Vector3 escala, Material m)
@@ -188,7 +221,16 @@ namespace PortSemblant.Edicion.Mundos
             go.transform.SetLocalPositionAndRotation(pos, Quaternion.Euler(0f, 0f, giro));
             go.transform.localScale = escala;
             go.AddComponent<MeshFilter>().sharedMesh = malla;
-            go.AddComponent<MeshRenderer>().sharedMaterial = m;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = m;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            mr.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            if (m && m.shader && m.shader.name == "PortSemblant/Impreso")
+            {
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
             return go.transform;
         }
 
@@ -217,6 +259,11 @@ namespace PortSemblant.Edicion.Mundos
             Directory.CreateDirectory(CarpetaMallas);
             string ruta = CarpetaMallas + nombre + ".asset";
             var previa = AssetDatabase.LoadAssetAtPath<Mesh>(ruta);
+            if (previa && previa.vertexCount > 0)
+            {
+                Object.DestroyImmediate(m);
+                return previa;
+            }
             if (!previa) { AssetDatabase.CreateAsset(m, ruta); return m; }
             EditorUtility.CopySerialized(m, previa);
             return previa;
@@ -241,6 +288,7 @@ namespace PortSemblant.Edicion.Mundos
         {
             Material m = Cargar(nombre, "PortSemblant/Impreso");
             m.SetColor("_Color", color);
+            m.enableInstancing = true;
             EditorUtility.SetDirty(m);
             return m;
         }
@@ -255,14 +303,14 @@ namespace PortSemblant.Edicion.Mundos
             if (AssetImporter.GetAtPath(ruta) is not TextureImporter imp)
                 throw new FileNotFoundException("Falta la lámina impresa", ruta);
             if (imp.anisoLevel != 8 || imp.filterMode != FilterMode.Trilinear || imp.wrapMode != TextureWrapMode.Clamp
-                || imp.npotScale != TextureImporterNPOTScale.None || imp.textureCompression != TextureImporterCompression.CompressedHQ)
+                || imp.npotScale != TextureImporterNPOTScale.ToLarger || imp.textureCompression != TextureImporterCompression.CompressedHQ)
             {
                 imp.sRGBTexture = true;
                 imp.mipmapEnabled = true;
                 imp.anisoLevel = 8;
                 imp.filterMode = FilterMode.Trilinear;
                 imp.wrapMode = TextureWrapMode.Clamp;
-                imp.npotScale = TextureImporterNPOTScale.None;
+                imp.npotScale = TextureImporterNPOTScale.ToLarger;
                 imp.textureCompression = TextureImporterCompression.CompressedHQ;
                 imp.SaveAndReimport();
             }
@@ -275,6 +323,7 @@ namespace PortSemblant.Edicion.Mundos
             Material m = Cargar("Laminas/Lamina_" + lamina, "PortSemblant/Impreso");
             m.SetColor("_Color", Color.white);
             m.SetTexture("_MainTex", TexturaLamina(lamina));
+            m.enableInstancing = true;
             EditorUtility.SetDirty(m);
             return m;
         }

@@ -82,7 +82,6 @@ namespace PortSemblant
         Camera camaraCacheada;
         Mesh malla;
         Vector3[] vertices;
-        Vector2[] uvs;
         List<Vector4> datos;
         Color[] colores;
         int indiceHuella;
@@ -92,6 +91,11 @@ namespace PortSemblant
         float contadorSemilla = 1.7f;
         bool preparado;
         bool mallaTieneActivas;
+        bool coloresSucios = true;
+        bool manchaQuietaCambio;
+        Vector3 ultimaPosMalla;
+        Quaternion ultimaRotMalla;
+        bool tieneTransformMalla;
 
         public int HuellasActivas
         {
@@ -248,11 +252,12 @@ namespace PortSemblant
 
             int totalVerts = malla.vertexCount;
             vertices = new Vector3[totalVerts];
-            uvs = malla.uv;
             colores = new Color[totalVerts];
             datos = new List<Vector4>(totalVerts);
             for (int i = 0; i < totalVerts; i++) datos.Add(Vector4.zero);
             for (int i = 0; i < MaximoManchas; i++) manchas[i].Puntos = new Vector3[9];
+            coloresSucios = true;
+            tieneTransformMalla = false;
 
             preparado = true;
         }
@@ -270,6 +275,7 @@ namespace PortSemblant
             for (int i = 0; i < MaximoManchas; i++) manchas[i].Activa = false;
             for (int i = 0; i < MaximoGotas; i++) gotas[i].Activa = false;
             manchaQuietaActiva = -1;
+            coloresSucios = true;
             if (preparado) ReconstruirMalla();
         }
 
@@ -322,6 +328,7 @@ namespace PortSemblant
             h.Semilla = SiguienteSemilla();
             h.Tinte = tinte.linear;
             h.IntensidadTinte = Mathf.Clamp01(intensidadTinte);
+            coloresSucios = true;
             return true;
         }
 
@@ -360,23 +367,35 @@ namespace PortSemblant
                 m.Semilla = SiguienteSemilla();
                 m.Tinte = tinte.linear;
                 m.IntensidadTinte = Mathf.Clamp01(intensidadTinte);
+                coloresSucios = true;
+                manchaQuietaCambio = true;
                 return;
             }
 
             ref Mancha actual = ref manchas[manchaQuietaActiva];
             actual.EdadCrecimiento += dt;
-            actual.Carga = Mathf.Lerp(actual.Carga, Mathf.Clamp01(carga), dt * 2f);
+            float nuevaCarga = Mathf.Lerp(actual.Carga, Mathf.Clamp01(carga), dt * 2f);
+            if (Mathf.Abs(nuevaCarga - actual.Carga) > 0.002f)
+            {
+                actual.Carga = nuevaCarga;
+                manchaQuietaCambio = true;
+            }
             if (intensidadTinte > actual.IntensidadTinte)
             {
                 actual.Tinte = tinte.linear;
                 actual.IntensidadTinte = Mathf.Clamp01(intensidadTinte);
+                coloresSucios = true;
+                manchaQuietaCambio = true;
             }
             float siguienteRadio = Mathf.MoveTowards(actual.RadioActual, radioMax, dt * 0.12f * escala);
-            if (siguienteRadio > actual.RadioActual + 0.002f)
+            if (siguienteRadio > actual.RadioActual + 0.012f)
             {
                 // Solo crece si el borde exterior sigue teniendo suelo real (no desborda sobre el vacío).
                 if (ProyectarParche(actual.Centro, actual.Normal, actual.EjeX, actual.EjeZ, siguienteRadio, actual.Puntos))
+                {
                     actual.RadioActual = siguienteRadio;
+                    manchaQuietaCambio = true;
+                }
             }
         }
 
@@ -417,6 +436,7 @@ namespace PortSemblant
                 g.Tinte = tinte.linear;
                 g.IntensidadTinte = Mathf.Clamp01(intensidadTinte);
                 g.SueloY = sueloY;
+                coloresSucios = true;
             }
         }
 
@@ -425,12 +445,16 @@ namespace PortSemblant
             if (!preparado) return;
 
             bool hayAlguna = false;
+            bool necesitaReconstruir = manchaQuietaCambio || coloresSucios;
+            manchaQuietaCambio = false;
+
             for (int i = 0; i < MaximoHuellas; i++)
             {
                 if (!huellas[i].Activa) continue;
                 huellas[i].Edad += dt;
-                if (huellas[i].Edad >= VidaHuella) huellas[i].Activa = false;
+                if (huellas[i].Edad >= VidaHuella) { huellas[i].Activa = false; coloresSucios = true; }
                 else hayAlguna = true;
+                necesitaReconstruir = true;
             }
 
             for (int i = 0; i < MaximoManchas; i++)
@@ -439,8 +463,9 @@ namespace PortSemblant
                 if (!manchas[i].Creciendo)
                 {
                     manchas[i].EdadTrasIrse += dt;
-                    if (manchas[i].EdadTrasIrse >= VidaManchaAlIrse) manchas[i].Activa = false;
+                    if (manchas[i].EdadTrasIrse >= VidaManchaAlIrse) { manchas[i].Activa = false; coloresSucios = true; }
                     else hayAlguna = true;
+                    necesitaReconstruir = true;
                 }
                 else hayAlguna = true;
             }
@@ -453,11 +478,20 @@ namespace PortSemblant
                 gotas[i].Velocidad *= Mathf.Exp(-1.6f * dt);
                 gotas[i].Posicion += gotas[i].Velocidad * dt;
                 if (gotas[i].Edad >= VidaGota || gotas[i].Posicion.y <= gotas[i].SueloY)
+                {
                     gotas[i].Activa = false;
+                    coloresSucios = true;
+                }
                 else hayAlguna = true;
+                necesitaReconstruir = true;
             }
 
             if (!hayAlguna && !mallaTieneActivas) return;
+            if (!necesitaReconstruir && tieneTransformMalla
+                && (transform.position - ultimaPosMalla).sqrMagnitude < 1e-8f
+                && Mathf.Abs(Quaternion.Dot(transform.rotation, ultimaRotMalla)) > 0.999999f)
+                return;
+
             ReconstruirMalla(camara);
         }
 
@@ -550,8 +584,15 @@ namespace PortSemblant
             }
 
             malla.SetVertices(vertices);
-            malla.SetColors(colores);
+            if (coloresSucios)
+            {
+                malla.SetColors(colores);
+                coloresSucios = false;
+            }
             malla.SetUVs(1, datos);
+            ultimaPosMalla = transform.position;
+            ultimaRotMalla = transform.rotation;
+            tieneTransformMalla = true;
             if (hayActivas != mallaTieneActivas)
             {
                 mallaTieneActivas = hayActivas;

@@ -1,5 +1,6 @@
 using PortSemblant.Juego;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PortSemblant.Edicion.Mundos
 {
@@ -16,7 +17,8 @@ namespace PortSemblant.Edicion.Mundos
             Material luzFiesta = MaterialM5("luz_fiesta");
 
             // Suelo continuo del barrio nocturno (y = 0, z de -4 a 158) y mirador alto de llegada (y = 2,00) en piedra oscura.
-            MaterialesBase.Caja("Suelo Barrio Viejo", entorno, 0f, -1.5f, 77f, 118f, 3f, 162f, piedraCalle);
+            Transform sueloBarrio = MaterialesBase.Caja("Suelo Barrio Viejo", entorno, 0f, -1.5f, 77f, 118f, 3f, 162f, piedraCalle);
+            sueloBarrio.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             MaterialesBase.Caja("Mirador de llegada", entorno, 0f, 1.00f, 5.0f, 10.6f, 2.00f, 10.0f, piedraCalle);
 
             // Pretiles bajos del mirador de llegada (abierto hacia el norte por la calle que baja).
@@ -53,28 +55,60 @@ namespace PortSemblant.Edicion.Mundos
                 float ang = Mathf.Atan2(diff.x, diff.y) * Mathf.Rad2Deg;
                 Transform tramo = MaterialesBase.Caja($"Adoquin_{i:00}", calzada, mid.x, 0.015f, mid.y, 6.8f, 0.03f, largo, piedraClara, colision: false);
                 tramo.localRotation = Quaternion.Euler(0f, ang, 0f);
+                tramo.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
 
             // Plazas empedradas en los cuatro signos y mirador de salida.
-            MaterialesBase.Pieza(PrimitiveType.Cylinder, "Plaza_Umbral", calzada, new Vector3(-11.0f, 0.01f, 49.5f), new Vector3(14.5f, 0.02f, 13.5f), piedraClara, false);
-            MaterialesBase.Pieza(PrimitiveType.Cylinder, "Plaza_Carnaval", calzada, new Vector3(12.0f, 0.01f, 73.5f), new Vector3(15.5f, 0.02f, 14.5f), piedraClara, false);
-            MaterialesBase.Pieza(PrimitiveType.Cylinder, "Plaza_Relectura", calzada, new Vector3(-11.0f, 0.01f, 97.5f), new Vector3(14.0f, 0.02f, 13.5f), piedraClara, false);
-            MaterialesBase.Pieza(PrimitiveType.Cylinder, "Plaza_CasaPostal", calzada, new Vector3(6.0f, 0.01f, 121.0f), new Vector3(19.0f, 0.02f, 18.0f), piedraClara, false);
-            MaterialesBase.Caja("Muelle_MiradorFinal", calzada, -4.0f, 0.015f, 150.5f, 18.0f, 0.03f, 13.0f, piedraClara, colision: false);
+            MaterialesBase.Pieza(PrimitiveType.Cylinder, "Plaza_Umbral", calzada, new Vector3(-11.0f, 0.01f, 49.5f), new Vector3(14.5f, 0.02f, 13.5f), piedraClara, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Pieza(PrimitiveType.Cylinder, "Plaza_Carnaval", calzada, new Vector3(12.0f, 0.01f, 73.5f), new Vector3(15.5f, 0.02f, 14.5f), piedraClara, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Pieza(PrimitiveType.Cylinder, "Plaza_Relectura", calzada, new Vector3(-11.0f, 0.01f, 97.5f), new Vector3(14.0f, 0.02f, 13.5f), piedraClara, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Pieza(PrimitiveType.Cylinder, "Plaza_CasaPostal", calzada, new Vector3(6.0f, 0.01f, 121.0f), new Vector3(19.0f, 0.02f, 18.0f), piedraClara, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Caja("Muelle_MiradorFinal", calzada, -4.0f, 0.015f, 150.5f, 18.0f, 0.03f, 13.0f, piedraClara, colision: false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            OptimizadorEscenas46.CombinarPorZonas(
+                "BarrioViejo",
+                "CalzadaM5",
+                calzada,
+                calzada.GetComponentsInChildren<MeshFilter>(false),
+                mf =>
+                {
+                    float z = mf.transform.position.z;
+                    if (z < 55f) return "Z0";
+                    if (z < 90f) return "Z1";
+                    if (z < 125f) return "Z2";
+                    return "Z3";
+                },
+                contenedorLotes: calzada,
+                limpiarSobrantes: true);
 
             // Mar nocturno al norte del barrio (visible desde la bajada de llegada y ancho desde el mirador de salida).
-            MaterialesBase.Caja("Mar nocturno", entorno, 0f, -2.5f, 285f, 460f, 1f, 265f, m.Mar, colision: false);
+            MaterialesBase.Caja("Mar nocturno", entorno, 0f, -2.5f, 285f, 460f, 1f, 265f, m.Mar, colision: false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             Transform horizonte = MaterialesBase.Contenedor("Horizonte nocturno", entorno);
             FabricaDeModelos.Barco(horizonte, new Vector3(-24f, -2.75f, 198f), 14f, proyectarSombra: false);
             FabricaDeModelos.Barco(horizonte, new Vector3(22f, -2.75f, 218f), -162f, proyectarSombra: false);
             // Espigón lejano con faros cálidos indicando el regreso al muelle al otro lado de la bahía.
-            MaterialesBase.Caja("Espigon lejano", horizonte, -4f, -1.55f, 240f, 6.5f, 1.5f, 46f, piedraCalle, colision: false);
+            MaterialesBase.Caja("Espigon lejano", horizonte, -4f, -1.55f, 240f, 6.5f, 1.5f, 46f, piedraCalle, colision: false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            Transform lucesLejanas = MaterialesBase.Contenedor("LucesMuelleLejano", horizonte);
             for (int i = 0; i < 4; i++)
-                MaterialesBase.Pieza(PrimitiveType.Sphere, $"LuzMuelleLejano_{i}", horizonte,
-                    new Vector3(-4f, 1.35f, 222f + i * 12f), new Vector3(0.75f, 0.75f, 0.75f), luzFiesta, false);
+                MaterialesBase.Pieza(PrimitiveType.Sphere, $"LuzMuelleLejano_{i}", lucesLejanas,
+                    new Vector3(-4f, 1.35f, 222f + i * 12f), new Vector3(0.75f, 0.75f, 0.75f), luzFiesta, false)
+                    .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            OptimizadorEscenas46.CombinarPorZonas(
+                "BarrioViejo", "LucesLejanasM5", lucesLejanas,
+                lucesLejanas.GetComponentsInChildren<MeshFilter>(false),
+                _ => "Espigon", contenedorLotes: lucesLejanas, limpiarSobrantes: true);
             // Cabos costeros rodeando la bahía nocturna (silueta lejana sin tapar el cielo).
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "Cabo_Oeste", horizonte, new Vector3(-118f, -6f, 295f), new Vector3(135f, 38f, 76f), estucoNoche, false);
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "Cabo_Este", horizonte, new Vector3(124f, -6f, 310f), new Vector3(145f, 44f, 82f), estucoNoche, false);
+            MaterialesBase.Pieza(PrimitiveType.Sphere, "Cabo_Oeste", horizonte, new Vector3(-118f, -6f, 295f), new Vector3(135f, 38f, 76f), estucoNoche, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Pieza(PrimitiveType.Sphere, "Cabo_Este", horizonte, new Vector3(124f, -6f, 310f), new Vector3(145f, 44f, 82f), estucoNoche, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
 
             // --- CALLES CURVAS DE FACHADAS COPIADAS, ESQUINAS Y TRAMOYAS ---
             Transform fachadas = MaterialesBase.Contenedor("Calles curvas de fachadas copiadas", entorno);
@@ -90,10 +124,13 @@ namespace PortSemblant.Edicion.Mundos
             Transform farolGuia = MaterialesBase.Contenedor("FarolGuiaLlegada", fachadas);
             farolGuia.localPosition = new Vector3(0.0f, 0f, 37.1f);
             Material hierroArco = MaterialM5("hierro");
-            MaterialesBase.Caja("CadenaFarolGuia", farolGuia, 0f, 4.30f, 0f, 0.05f, 1.35f, 0.05f, hierroArco, false);
+            MaterialesBase.Caja("CadenaFarolGuia", farolGuia, 0f, 4.30f, 0f, 0.05f, 1.35f, 0.05f, hierroArco, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             MaterialesBase.Caja("SombreroFarolGuia", farolGuia, 0f, 3.68f, 0f, 0.74f, 0.16f, 0.74f, hierroArco, false);
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "GloboFarolGuia", farolGuia, new Vector3(0f, 3.28f, 0f), new Vector3(0.68f, 0.82f, 0.68f), luzFiesta, false);
-            MaterialesBase.Caja("BaseFarolGuia", farolGuia, 0f, 2.86f, 0f, 0.48f, 0.10f, 0.48f, hierroArco, false);
+            MaterialesBase.Pieza(PrimitiveType.Sphere, "GloboFarolGuia", farolGuia, new Vector3(0f, 3.28f, 0f), new Vector3(0.68f, 0.82f, 0.68f), luzFiesta, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Caja("BaseFarolGuia", farolGuia, 0f, 2.86f, 0f, 0.48f, 0.10f, 0.48f, hierroArco, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             AnadirLuzPuntualYCharco(farolGuia, "GuiaLlegada", new Vector3(0f, 3.25f, 0f), 14.0f, 3.0f, new Color(1.0f, 0.80f, 0.40f),
                 conCharcoSuelo: true, radioCharco: 5.4f, conLuzUnity: true, alturaSuelo: 0.036f);
             // Charcos cálidos de paso al pie de la rampa que guían la mirada hacia el arco encendido.
@@ -220,7 +257,7 @@ namespace PortSemblant.Edicion.Mundos
                 new(-7.4f, 0f, 141.2f), new(0.2f, 0f, 141.0f),
             };
             for (int i = 0; i < maceteros.Length; i++)
-                InstanciarM5("M5_MaceteroNoche", adorno, maceteros[i], i * 47f, $"Macetero_{i:00}", conColision: false);
+                InstanciarM5("M5_MaceteroNoche", adorno, maceteros[i], i * 47f, $"Macetero_{i:00}", conColision: false, proyectarSombra: false);
 
             // Cajas de madera en primer término derecho del mirador de salida (profundidad y ritmo hacia el puerto).
             Transform cajasSalida = MaterialesBase.Contenedor("CajasMiradorSalida", adorno);
@@ -279,7 +316,8 @@ namespace PortSemblant.Edicion.Mundos
 
             MaterialesBase.Caja("MuroSoporteCartel", cartelRaiz, 0f, 2.10f, -0.20f, 3.3f, 4.20f, 0.34f, piedra);
             MaterialesBase.Caja("TejadilloCartel", cartelRaiz, 0f, 4.24f, 0.08f, 3.6f, 0.16f, 0.98f, hierro, false);
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "FocoCartel", cartelRaiz, new Vector3(0f, 4.00f, 0.40f), new Vector3(0.28f, 0.24f, 0.28f), luz, false);
+            MaterialesBase.Pieza(PrimitiveType.Sphere, "FocoCartel", cartelRaiz, new Vector3(0f, 4.00f, 0.40f), new Vector3(0.28f, 0.24f, 0.28f), luz, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             ColgarConTirantes(cartelRaiz, 0.92f, 3.66f, 0.02f, 4.18f, 0.18f, hierro);
 
             Transform placa = MaterialesBase.Contenedor("CartelImpresoFachada", cartelRaiz);
@@ -292,27 +330,39 @@ namespace PortSemblant.Edicion.Mundos
 
             MaterialesBase.Caja("MuroUmbralVecina", nombrar, 0f, 1.92f, -0.25f, 3.8f, 3.84f, 0.35f, estuco);
             MaterialesBase.Caja("AleroUmbralVecina", nombrar, 0f, 3.88f, 0.06f, 4.0f, 0.16f, 0.84f, maderaOsc, false);
-            MaterialesBase.Caja("PuertaAbiertaVecina", nombrar, -0.95f, 1.15f, -0.04f, 1.08f, 2.30f, 0.08f, maderaOsc, false);
-            MaterialesBase.Caja("LuzInteriorVecina", nombrar, -0.95f, 1.24f, -0.01f, 0.80f, 1.94f, 0.04f, luz, false);
+            MaterialesBase.Caja("PuertaAbiertaVecina", nombrar, -0.95f, 1.15f, -0.04f, 1.08f, 2.30f, 0.08f, maderaOsc, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Caja("LuzInteriorVecina", nombrar, -0.95f, 1.24f, -0.01f, 0.80f, 1.94f, 0.04f, luz, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             AnadirLuzPuntualYCharco(nombrar, "UmbralVecina", new Vector3(-0.75f, 2.25f, 0.55f), 8.5f, 2.0f, new Color(1.0f, 0.82f, 0.48f), true, 2.8f, conLuzUnity: false);
 
             // Tabla pintada a mano y colgada bajo el alero (casita abierta a pincel, círculo abierto y llave).
             Transform dibujo = MaterialesBase.Contenedor("Dibujo: Ya vivía aquí", nombrar);
             dibujo.localPosition = new Vector3(0.72f, 1.92f, 0.04f);
             ColgarConTirantes(dibujo, 0.46f, 0.60f, 0.0f, 1.90f, 0.10f, hierro);
-            MaterialesBase.Caja("TableroDibujo", dibujo, 0f, 0f, 0f, 1.38f, 1.24f, 0.045f, maderaOsc, false);
+            MaterialesBase.Caja("TableroDibujo", dibujo, 0f, 0f, 0f, 1.38f, 1.24f, 0.045f, maderaOsc, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             PonerTrazoPintado("TrazoCasaNombrarTecho", dibujo, "umbral_techo", new Vector3(0.42f, 0.18f, 0.04f), m.Papel, 0f, 0.92f);
             PonerTrazoPintado("TrazoCasaNombrarMuro", dibujo, "umbral_muro", new Vector3(0.42f, 0.12f, 0.04f), m.Papel, 0f, 0.92f);
+            Transform aroMural = MaterialesBase.Contenedor("AroAbiertoMural", dibujo);
             for (int i = 0; i < 10; i++)
             {
                 float ang = (i * 25f + 45f) * Mathf.Deg2Rad;
-                Transform seg = MaterialesBase.Caja($"AroAbiertoMural_{i}", dibujo,
+                Transform seg = MaterialesBase.Caja($"AroAbiertoMural_{i}", aroMural,
                     Mathf.Cos(ang) * 0.15f, 0.08f + Mathf.Sin(ang) * 0.15f, 0.04f, 0.08f, 0.045f, 0.02f, luz, false);
                 seg.localRotation = Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg + 90f);
+                seg.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
-            MaterialesBase.Caja("LlaveVara", dibujo, 0.04f, -0.34f, 0.04f, 0.42f, 0.055f, 0.02f, madera, false);
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "LlaveAro", dibujo, new Vector3(-0.20f, -0.34f, 0.04f), new Vector3(0.16f, 0.16f, 0.03f), luz, false);
-            MaterialesBase.Caja("LlaveDiente", dibujo, 0.20f, -0.41f, 0.04f, 0.06f, 0.11f, 0.02f, madera, false);
+            OptimizadorEscenas46.CombinarPorZonas(
+                "BarrioViejo", "AroMuralM5", aroMural,
+                aroMural.GetComponentsInChildren<MeshFilter>(false),
+                _ => "Aro", contenedorLotes: aroMural, limpiarSobrantes: true);
+            MaterialesBase.Caja("LlaveVara", dibujo, 0.04f, -0.34f, 0.04f, 0.42f, 0.055f, 0.02f, madera, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Pieza(PrimitiveType.Sphere, "LlaveAro", dibujo, new Vector3(-0.20f, -0.34f, 0.04f), new Vector3(0.16f, 0.16f, 0.03f), luz, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Caja("LlaveDiente", dibujo, 0.20f, -0.41f, 0.04f, 0.06f, 0.11f, 0.02f, madera, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
 
             // Vecina apoyada en el marco de su puerta, de perfil hacia quien llega (no de frente).
             HabitanteEnEscena vecinaAcoge = MontarPersonajes.CrearHabitante(
@@ -336,11 +386,11 @@ namespace PortSemblant.Edicion.Mundos
 
             Transform hojaIzq = MaterialesBase.Contenedor("HojaIzquierda", salida);
             hojaIzq.localPosition = new Vector3(-3.05f, 0f, 0f);
-            ConstruirHojaRejaM5(hojaIzq, 1f, hierro);
+            ConstruirHojaRejaM5(hojaIzq, 1f, hierro, "Izq");
 
             Transform hojaDer = MaterialesBase.Contenedor("HojaDerecha", salida);
             hojaDer.localPosition = new Vector3(3.05f, 0f, 0f);
-            ConstruirHojaRejaM5(hojaDer, -1f, hierro);
+            ConstruirHojaRejaM5(hojaDer, -1f, hierro, "Der");
 
             var bloqueoGo = new GameObject("BloqueoSalida");
             bloqueoGo.layer = OclusionCamara.CapaIgnorarRayos;
@@ -381,7 +431,7 @@ namespace PortSemblant.Edicion.Mundos
             compSalida.ConfigurarDestino("Regreso", enDireccionLocal: true, distLocal: 1.4f, anchoLocal: 4.8f, abiertaSiempre: false);
         }
 
-        static void ConstruirHojaRejaM5(Transform pivote, float direccion, Material hierro)
+        static void ConstruirHojaRejaM5(Transform pivote, float direccion, Material hierro, string sufijoLote)
         {
             const float ancho = 3.0f;
             MaterialesBase.Caja("BarraSuperior", pivote, direccion * ancho * 0.5f, 3.4f, 0f, ancho, 0.11f, 0.10f, hierro, false);
@@ -389,6 +439,15 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("BarraInferior", pivote, direccion * ancho * 0.5f, 0.28f, 0f, ancho, 0.11f, 0.10f, hierro, false);
             for (int i = 0; i <= 5; i++)
                 MaterialesBase.Caja($"Barrote_{i}", pivote, direccion * (0.20f + i * 0.52f), 1.85f, 0f, 0.075f, 3.35f, 0.075f, hierro, false);
+
+            OptimizadorEscenas46.CombinarPorZonas(
+                "BarrioViejo",
+                "HojaRejaM5_" + sufijoLote,
+                pivote,
+                pivote.GetComponentsInChildren<MeshFilter>(false),
+                _ => "Hoja",
+                contenedorLotes: pivote,
+                limpiarSobrantes: true);
         }
 
         static void ConstruirEncuadresBarrio(Transform raiz)

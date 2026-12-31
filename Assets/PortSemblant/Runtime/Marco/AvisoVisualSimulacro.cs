@@ -26,6 +26,12 @@ namespace PortSemblant.Marco
 
         float intensidadActual;
         float direccionLateral; // -1 izquierda, 0 centro, +1 derecha
+        Camera camCacheada;
+        float ultimoPasoPintado = float.NaN;
+        float ultimaIntensidadPintada = -1f;
+        bool ultimoReducirPintado;
+        bool ultimoMostrarIzq;
+        bool ultimoMostrarDer;
 
         public bool Visible => (franjaIzquierda && franjaIzquierda.activeSelf) || (franjaDerecha && franjaDerecha.activeSelf);
         public bool LadoIzquierdoVisible => franjaIzquierda && franjaIzquierda.activeSelf;
@@ -46,7 +52,8 @@ namespace PortSemblant.Marco
             if (!lienzo) return;
             if (!PuedeMostrarse())
             {
-                ActualizarEstado(0f, 0f);
+                if (Visible || intensidadActual > 0f)
+                    ActualizarEstado(0f, 0f);
                 return;
             }
 
@@ -80,7 +87,9 @@ namespace PortSemblant.Marco
             intensidad = 0f;
             lateral = 0f;
 
-            Camera cam = gestor && gestor.Camara ? gestor.Camara.GetComponent<Camera>() : Camera.main;
+            if (!camCacheada)
+                camCacheada = gestor && gestor.Camara ? gestor.Camara.GetComponent<Camera>() : Camera.main;
+            Camera cam = camCacheada;
             Vector3 origenOyente = gestor && gestor.Figura
                 ? gestor.Figura.transform.position
                 : (cam ? cam.transform.position : Vector3.zero);
@@ -140,12 +149,31 @@ namespace PortSemblant.Marco
             bool mostrarIzq = activo && direccionLateral <= 0.18f;
             bool mostrarDer = activo && direccionLateral >= -0.18f;
 
-            if (franjaIzquierda) franjaIzquierda.SetActive(mostrarIzq);
-            if (franjaDerecha) franjaDerecha.SetActive(mostrarDer);
-            if (!activo) return;
+            if (franjaIzquierda && franjaIzquierda.activeSelf != mostrarIzq) franjaIzquierda.SetActive(mostrarIzq);
+            if (franjaDerecha && franjaDerecha.activeSelf != mostrarDer) franjaDerecha.SetActive(mostrarDer);
+            if (!activo)
+            {
+                ultimoMostrarIzq = false;
+                ultimoMostrarDer = false;
+                ultimoPasoPintado = float.NaN;
+                ultimaIntensidadPintada = -1f;
+                return;
+            }
 
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             float paso = reducir ? 0f : Mathf.Floor(Time.unscaledTime * 14f);
+            bool cambio = mostrarIzq != ultimoMostrarIzq
+                || mostrarDer != ultimoMostrarDer
+                || reducir != ultimoReducirPintado
+                || paso != ultimoPasoPintado
+                || Mathf.Abs(intensidadActual - ultimaIntensidadPintada) > 0.005f;
+            if (!cambio) return;
+
+            ultimoMostrarIzq = mostrarIzq;
+            ultimoMostrarDer = mostrarDer;
+            ultimoReducirPintado = reducir;
+            ultimoPasoPintado = paso;
+            ultimaIntensidadPintada = intensidadActual;
 
             if (mostrarIzq) ActualizarBarras(barrasIzq, izquierda: true, paso, reducir);
             if (mostrarDer) ActualizarBarras(barrasDer, izquierda: false, paso, reducir);

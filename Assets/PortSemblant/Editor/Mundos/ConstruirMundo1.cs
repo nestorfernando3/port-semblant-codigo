@@ -65,9 +65,9 @@ namespace PortSemblant.Edicion.Mundos
             float centro = (InicioMercado + FinMercado) / 2f;
 
             // Suelo de piedra de la nave y del callejón oeste (x en [-28, 12,6]); al este de 12,6 abre el agua bajo los tablones.
-            MaterialesBase.Caja("Suelo", raiz, -7.7f, -1.5f, centro, 40.6f, 3f, largo, m.Papel);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Suelo", raiz, -7.7f, -1.5f, centro, 40.6f, 3f, largo, m.Papel));
             // Suelo continuo tras el arco hacia los almacenes.
-            MaterialesBase.Caja("Suelo salida almacenes", raiz, 0f, -1.5f, FinMercado + 6f, 28f, 3f, 12f, m.Claro);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Suelo salida almacenes", raiz, 0f, -1.5f, FinMercado + 6f, 28f, 3f, 12f, m.Claro));
 
             MaterialesBase.Limite("Límite oeste", raiz, -21f, centro, 0.4f, largo);
             MaterialesBase.Limite("Límite este", raiz, 21f, centro, 0.4f, largo);
@@ -473,6 +473,7 @@ namespace PortSemblant.Edicion.Mundos
                 .localRotation = Quaternion.Euler(0f, 0f, 22f);
             MaterialesBase.Caja("AlaGaviotaD", rehecho, -0.94f, 1.24f, 1.39f, 0.24f, 0.045f, 0.02f, m.CuerdaS, false)
                 .localRotation = Quaternion.Euler(0f, 0f, -22f);
+            OptimizadorEscenas46.ApagarSombraEn(rehecho);
 
             ZonaDeColor zona = MaterialesBase.Zona(
                 u, "umbral-cestas", new Vector3(-0.2f, 1.2f, 0.2f), 3.4f,
@@ -569,6 +570,8 @@ namespace PortSemblant.Edicion.Mundos
                 MaterialesBase.Malla("Ola", bPesca, m.MallaOla, new Vector3(-0.25f + i * 0.5f, 2.64f - i * 0.10f, 1.79f + i * 0.02f),
                     1.5f - i * 3f, new Vector3(1.35f, 0.24f, 1f), m.OlaS);
             MontarBandaPalabraRehecha(bPesca, "pesca", new Vector3(0f, 2.18f, 1.805f), 1.4f);
+            OptimizadorEscenas46.ApagarSombraEn(raizSeca);
+            OptimizadorEscenas46.ApagarSombraEn(bPesca);
 
             return new NucleoPuestoSeca
             {
@@ -781,6 +784,7 @@ namespace PortSemblant.Edicion.Mundos
             for (int i = 0; i < 6; i++)
                 MaterialesBase.Caja("BandaColor_" + i, rehecho, -1.45f + i * 0.58f, 2.96f, 1.79f, 0.24f, 0.52f, 0.03f, i % 2 == 0 ? m.OlaS : m.AcentoS, false);
             MontarBandaPalabraRehecha(rehecho, "toldos", new Vector3(0f, 2.28f, 1.805f), 0f);
+            OptimizadorEscenas46.ApagarSombraEn(rehecho);
 
             ZonaDeColor zona = MaterialesBase.Zona(
                 p, "toldos", new Vector3(0.2f, 1.4f, 0.3f), 4.2f,
@@ -848,7 +852,7 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("PostePizarraIzq", nombrarRaiz, -0.96f, 1.32f, 0.10f, 0.12f, 2.64f, 0.12f, maderaOsc);
             MaterialesBase.Caja("PostePizarraDer", nombrarRaiz, 0.96f, 1.32f, 0.10f, 0.12f, 2.64f, 0.12f, maderaOsc);
             MaterialesBase.Caja("TableroPizarra", nombrarRaiz, 0f, 1.72f, 0.06f, 2.10f, 1.66f, 0.08f, madera);
-            MaterialesBase.Caja("PapelDibujoVende", nombrarRaiz, 0f, 1.72f, -0.005f, 1.80f, 1.36f, 0.03f, m.Papel, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("PapelDibujoVende", nombrarRaiz, 0f, 1.72f, -0.005f, 1.80f, 1.36f, 0.03f, m.Papel, false));
 
             Transform dibujo = MaterialesBase.Contenedor("TintaLaQueVende", nombrarRaiz);
             dibujo.localPosition = new Vector3(0f, 1.72f, -0.035f);
@@ -873,6 +877,11 @@ namespace PortSemblant.Edicion.Mundos
                 .localRotation = Quaternion.Euler(0f, 0f, 14f);
             MaterialesBase.Caja("PezDibujoCola", dibujo, 0.64f, 0.04f, 0f, 0.12f, 0.12f, 0.018f, m.Tinta, false)
                 .localRotation = Quaternion.Euler(0f, 0f, 45f);
+            OptimizadorEscenas46.ApagarSombraEn(dibujo);
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Mercado", "DibujoLaQueVende", dibujo,
+                dibujo.GetComponentsInChildren<MeshFilter>(false),
+                _ => "Vende", contenedorLotes: dibujo, limpiarSobrantes: true);
 
             HabitanteEnEscena vecina = MontarPersonajes.CrearHabitante(
                 nombrarRaiz, "Habitante que la nombra", "vecina-la-que-vende",
@@ -996,6 +1005,9 @@ namespace PortSemblant.Edicion.Mundos
                         .localRotation = Quaternion.Euler(0f, 0f, 20f);
                     MaterialesBase.Caja("MedallonAlaD", pUmbral, 0.14f, 0.08f, -0.08f, 0.24f, 0.05f, 0.03f, m.Tinta, false)
                         .localRotation = Quaternion.Euler(0f, 0f, -20f);
+                    OptimizadorEscenas46.ApagarSombraEn(pUmbral);
+                    OptimizadorEscenas46.CombinarPorZonas("Mercado", "MedallonM1_" + i, pUmbral,
+                        pUmbral.GetComponentsInChildren<MeshFilter>(false), _ => "Med", contenedorLotes: pUmbral, limpiarSobrantes: true);
                     pint = pUmbral.gameObject;
                 }
                 else
@@ -1005,6 +1017,9 @@ namespace PortSemblant.Edicion.Mundos
                     MaterialesBase.Pieza(PrimitiveType.Sphere, "MedallonFondo_" + idsSalida[i], pSigno,
                         Vector3.zero, new Vector3(0.64f, 0.48f, 0.14f), m.Papel, false);
                     DibujarMedallonDePescado(pSigno, idsSalida[i], m.Tinta);
+                    OptimizadorEscenas46.ApagarSombraEn(pSigno);
+                    OptimizadorEscenas46.CombinarPorZonas("Mercado", "MedallonM1_" + i, pSigno,
+                        pSigno.GetComponentsInChildren<MeshFilter>(false), _ => "Med", contenedorLotes: pSigno, limpiarSobrantes: true);
                     pint = pSigno.gameObject;
                 }
                 pint.SetActive(false);
@@ -1012,8 +1027,8 @@ namespace PortSemblant.Edicion.Mundos
             }
 
             // Silueta de los almacenes al otro lado del arco para leer el destino sin texto.
-            FabricaDeModelos.Almacen(salida, new Vector3(-11.2f, 0f, 11.1f), 90f);
-            FabricaDeModelos.Almacen(salida, new Vector3(11.2f, 0f, 11.1f), -90f);
+            FabricaDeModelos.Almacen(salida, new Vector3(-11.2f, 0f, 11.1f), 90f, conColision: false, proyectarSombra: false);
+            FabricaDeModelos.Almacen(salida, new Vector3(11.2f, 0f, 11.1f), -90f, conColision: false, proyectarSombra: false);
             FabricaDeModelos.Cajas(salida, new Vector3(-3.8f, 0f, 5.4f), 18f);
             FabricaDeModelos.Cajas(salida, new Vector3(3.9f, 0f, 5.8f), -24f);
             FabricaDeModelos.Farol(salida, new Vector3(4.6f, 0f, 2.8f), -120f);
@@ -1063,6 +1078,9 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("BarraInferior", pivote, direccion * ancho * 0.5f, 0.25f, 0f, ancho, 0.12f, 0.10f, m.Tinta, false);
             for (int i = 0; i <= 5; i++)
                 MaterialesBase.Caja("Barrote_" + i, pivote, direccion * (0.2f + i * 0.56f), 1.95f, 0f, 0.08f, 3.6f, 0.08f, m.Tinta, false);
+            string suf = direccion > 0f ? "Izq" : "Der";
+            OptimizadorEscenas46.CombinarPorZonas("Mercado", "HojaRejaM1_" + suf, pivote,
+                pivote.GetComponentsInChildren<MeshFilter>(false), _ => suf, contenedorLotes: pivote, limpiarSobrantes: true);
         }
 
         static Transform LetreroImpresoPescado(Transform p, MaterialesBase m)
@@ -1107,6 +1125,7 @@ namespace PortSemblant.Edicion.Mundos
             m.Pez(r, new Vector3(-0.55f, 2.98f, 1.79f), 12f, 0.46f);
             m.Pez(r, new Vector3(0.65f, 2.92f, 1.79f), -16f, 0.42f);
             MontarBandaPalabraRehecha(r, "vivo", new Vector3(0f, 2.16f, 1.805f), 1.2f);
+            OptimizadorEscenas46.ApagarSombraEn(r);
             return r.gameObject;
         }
 
@@ -1120,6 +1139,7 @@ namespace PortSemblant.Edicion.Mundos
                 MaterialesBase.Pieza(PrimitiveType.Sphere, "HumoPintado_" + i, r, new Vector3(-0.55f + i * 0.38f, 3.08f + (i % 2) * 0.10f, 1.79f),
                     new Vector3(0.28f, 0.24f, 0.06f), m.AcentoS, false);
             MontarBandaPalabraRehecha(r, "frito", new Vector3(0f, 2.16f, 1.805f), -1.2f);
+            OptimizadorEscenas46.ApagarSombraEn(r);
             return r.gameObject;
         }
 
@@ -1131,6 +1151,7 @@ namespace PortSemblant.Edicion.Mundos
                 MaterialesBase.Caja("CuboHielo_" + i, r, -0.86f + i * 0.86f, 2.88f + (i == 1 ? 0.06f : -0.04f), 1.79f,
                     0.50f, 0.50f, 0.07f, m.OlaS, false).localRotation = Quaternion.Euler(0f, 0f, -8f + i * 9f);
             MontarBandaPalabraRehecha(r, "hielo", new Vector3(0f, 2.16f, 1.805f), 1.1f);
+            OptimizadorEscenas46.ApagarSombraEn(r);
             return r.gameObject;
         }
 
@@ -1206,6 +1227,8 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("PosteSecoA", caballeteSeco, -0.55f, 0.85f, 0f, 0.08f, 1.7f, 0.08f, maderaOsc, false);
             MaterialesBase.Caja("PosteSecoB", caballeteSeco, 0.55f, 0.85f, 0f, 0.08f, 1.7f, 0.08f, maderaOsc, false);
             MaterialesBase.Caja("BarraSeco", caballeteSeco, 0f, 1.64f, 0f, 1.32f, 0.06f, 0.06f, maderaOsc, false);
+            OptimizadorEscenas46.CombinarPorZonas("Mercado", "TendederoAuxM1", caballeteSeco,
+                caballeteSeco.GetComponentsInChildren<MeshFilter>(false), _ => "T", contenedorLotes: caballeteSeco, limpiarSobrantes: true);
             FabricaDeModelos.Pescado(caballeteSeco, "Pez_Colgado", new Vector3(-0.26f, 1.02f, 0f), 12f);
             FabricaDeModelos.Pescado(caballeteSeco, "Pez_Colgado", new Vector3(0.24f, 1.00f, 0f), -16f);
 

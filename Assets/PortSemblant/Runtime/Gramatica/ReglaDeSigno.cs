@@ -9,7 +9,7 @@ namespace PortSemblant.Gramatica
     /// </summary>
     public sealed class ReglaDeSigno
     {
-        readonly HashSet<VerboDelSigno> verbos = new();
+        readonly int mascaraVerbos;
 
         public Signo Signo { get; }
         public VerboDelSigno VerboPrincipal { get; }
@@ -24,6 +24,7 @@ namespace PortSemblant.Gramatica
         public float DistanciaApartarse { get; }
         public IReadOnlyList<(int Lado, Persona Persona)> CandidatosPorLado { get; }
         public bool RequiereCosaExplicita { get; }
+        public bool RequiereCosa { get; }
 
         public ReglaDeSigno(
             Signo signo,
@@ -42,16 +43,22 @@ namespace PortSemblant.Gramatica
         {
             Signo = signo ?? throw new ArgumentNullException(nameof(signo));
             VerboPrincipal = verboPrincipal;
-            verbos.Add(verboPrincipal);
+            int mascara = 1 << (int)verboPrincipal;
 
             var listaAdic = new List<VerboDelSigno>();
             if (verbosAdicionales != null)
             {
                 foreach (VerboDelSigno v in verbosAdicionales)
                 {
-                    if (verbos.Add(v)) listaAdic.Add(v);
+                    int bit = 1 << (int)v;
+                    if ((mascara & bit) == 0)
+                    {
+                        mascara |= bit;
+                        listaAdic.Add(v);
+                    }
                 }
             }
+            mascaraVerbos = mascara;
             VerbosAdicionales = listaAdic.AsReadOnly();
 
             var listaHuellas = new List<Huella>();
@@ -104,19 +111,13 @@ namespace PortSemblant.Gramatica
             }
             CandidatosPorLado = listaCandidatos.AsReadOnly();
             RequiereCosaExplicita = requiereCosaExplicita;
+            RequiereCosa = requiereCosaExplicita
+                || PideVerbo(VerboDelSigno.Rastrear)
+                || PideVerbo(VerboDelSigno.Dudar)
+                || (!PideVerbo(VerboDelSigno.Desmontar) && !PideVerbo(VerboDelSigno.Disputar));
         }
 
-        public bool PideVerbo(VerboDelSigno verbo) => verbos.Contains(verbo);
-
-        public bool RequiereCosa
-        {
-            get
-            {
-                if (RequiereCosaExplicita) return true;
-                if (PideVerbo(VerboDelSigno.Rastrear) || PideVerbo(VerboDelSigno.Dudar)) return true;
-                return !PideVerbo(VerboDelSigno.Desmontar) && !PideVerbo(VerboDelSigno.Disputar);
-            }
-        }
+        public bool PideVerbo(VerboDelSigno verbo) => (mascaraVerbos & (1 << (int)verbo)) != 0;
 
         public bool EsRespaldoValido(Nombre nombre, Persona persona)
         {

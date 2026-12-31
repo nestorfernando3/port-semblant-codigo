@@ -28,8 +28,10 @@ float3 OrigenObjeto() { return float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, 
 
 float3 PesosTriplanares(float3 n)
 {
-    float3 w = pow(abs(n), 6.0);
-    return w / (w.x + w.y + w.z);
+    float3 a = abs(n);
+    float3 a2 = a * a;
+    float3 w = a2 * a2 * a2;
+    return w * rcp(w.x + w.y + w.z);
 }
 
 float4 Triplanar(float3 p, float3 w, float e, float3 dx, float3 dy)
@@ -41,15 +43,41 @@ float4 Triplanar(float3 p, float3 w, float e, float3 dx, float3 dy)
     return r;
 }
 
+// Precalcula una sola vez el factor de escala y mezcla de octava para la distancia actual.
+void CalcularNivelOctavas(float distancia, out float factorEscala, out float mezcla)
+{
+    float nivel = max(0.0, log2(max(distancia, 0.01) / _PSEscala.z));
+    factorEscala = exp2(-floor(nivel));
+    mezcla = smoothstep(0.2, 0.8, frac(nivel));
+}
+
+float4 OctavasConNivel(float3 p, float3 w, float escala, float factorEscala, float mezcla, float3 dx, float3 dy)
+{
+    float e = escala * factorEscala;
+    float4 resultado;
+    if (mezcla <= 0.001)
+    {
+        resultado = Triplanar(p, w, e, dx, dy);
+    }
+    else if (mezcla >= 0.999)
+    {
+        resultado = Triplanar(p, w, e * 0.5, dx, dy);
+    }
+    else
+    {
+        float4 a = Triplanar(p, w, e, dx, dy);
+        float4 b = Triplanar(p, w, e * 0.5, dx, dy);
+        resultado = lerp(a, b, mezcla);
+    }
+    return resultado;
+}
+
 // Dos octavas que se funden con la distancia: el trazo queda pegado al mundo y conserva su tamaño aparente.
 float4 Octavas(float3 p, float3 w, float escala, float distancia, float3 dx, float3 dy)
 {
-    float nivel = max(0.0, log2(max(distancia, 0.01) / _PSEscala.z));
-    float e = escala * exp2(-floor(nivel));
-    float f = smoothstep(0.2, 0.8, frac(nivel));
-    float4 a = Triplanar(p, w, e, dx, dy);
-    float4 b = Triplanar(p, w, e * 0.5, dx, dy);
-    return lerp(a, b, f);
+    float factorEscala, mezcla;
+    CalcularNivelOctavas(distancia, factorEscala, mezcla);
+    return OctavasConNivel(p, w, escala, factorEscala, mezcla, dx, dy);
 }
 
 half3 ValorAColor(float valor)

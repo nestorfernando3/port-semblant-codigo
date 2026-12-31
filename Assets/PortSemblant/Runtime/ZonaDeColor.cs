@@ -31,6 +31,20 @@ namespace PortSemblant
         static readonly Vector4[] zona = new Vector4[Maximo], estado = new Vector4[Maximo], colores = new Vector4[Maximo * 4];
 
         static readonly int IdCede = Shader.PropertyToID("_Cede");
+        static readonly int IdZona = Shader.PropertyToID("_PSZona");
+        static readonly int IdZonaEstado = Shader.PropertyToID("_PSZonaEstado");
+        static readonly int IdPaleta = Shader.PropertyToID("_PSPaleta");
+        static readonly int IdZonas = Shader.PropertyToID("_PSZonas");
+        static readonly int IdZonasSecas = Shader.PropertyToID("_PSZonasSecas");
+        static readonly int IdTieneTintaCorrida = Shader.PropertyToID("_PSTieneTintaCorrida");
+        static readonly int IdTintaCorridaRect = Shader.PropertyToID("_PSTintaCorridaRect");
+        static readonly int IdTieneOtrasTecnicas = Shader.PropertyToID("_PSTieneOtrasTecnicas");
+        static readonly int IdMapaRect = Shader.PropertyToID("_PSMapaRect");
+        static readonly int IdMapaTam = Shader.PropertyToID("_PSMapaTam");
+        static readonly int IdDatosTam = Shader.PropertyToID("_PSDatosTam");
+        static readonly int IdMapaSeco = Shader.PropertyToID("_PSMapaSeco");
+        static readonly int IdDatosSecos = Shader.PropertyToID("_PSDatosSecos");
+
         static MaterialPropertyBlock bloqueMostrar;
         static Texture2D mapaSeco;
         static Texture2D datosSecos;
@@ -39,9 +53,31 @@ namespace PortSemblant
         static int capacidadDatos;
         static bool secasSucias = true;
         static bool cierreSuscrito;
+        static int versionSecas;
+        static ZonaDeColorReloj relojActivas;
 
         float tiempo;
+        float radioActual;
         bool soloPanorama;
+        bool enActivas;
+        bool enFundidas;
+        bool impresosRetirados;
+
+        sealed class ZonaDeColorReloj : MonoBehaviour
+        {
+            void Update() => AvanzarActivas(Time.deltaTime);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ReiniciarEstaticos()
+        {
+            activas.Clear();
+            fundidas.Clear();
+            visiblesSecas.Clear();
+            secasSucias = true;
+            versionSecas = 0;
+            relojActivas = null;
+        }
 
         /// <summary>Marca manchas puramente panorámicas (p. ej. VistaCiudadTendida) para que SensorDeColor las ignore.</summary>
         public bool SoloPanorama { get => soloPanorama; set => soloPanorama = value; }
@@ -50,9 +86,10 @@ namespace PortSemblant
         public static int Activas => activas.Count;
         public static int Fundidas => fundidas.Count;
         public static int FundidasEnGpu => visiblesSecas.Count;
+        public static int VersionSecas => versionSecas;
         public float Total => duracion + secado;
         /// <summary>El signo tiene color, tanto si aún avanza como si ya secó y se fundió.</summary>
-        public bool Activa => activas.Contains(this) || fundidas.Contains(this);
+        public bool Activa => enActivas || enFundidas;
         public float Tiempo => tiempo;
         public float Duracion => duracion;
         public float Secado => secado;
@@ -69,21 +106,53 @@ namespace PortSemblant
             {
                 ZonaDeColor z = activas[i];
                 if (!z || z.soloPanorama) continue;
-                float t = Mathf.Clamp01(z.tiempo / Mathf.Max(z.duracion, 0.01f));
-                float avance = 1f - Mathf.Pow(1f - t, 2.2f) + Mathf.Sin(t * Mathf.PI * 4f) * 0.018f * (1f - t);
-                float rActual = z.alcance * avance;
+                float rActual = z.radioActual;
                 if (rActual <= 0.001f) continue;
-                float dentro = rActual - Vector3.Distance(posicionMundo, z.transform.position) + holgura;
+                Vector3 d = posicionMundo - z.transform.position;
+                float d2 = d.sqrMagnitude;
+                float limite = rActual + holgura - margenDentro;
+                if (limite <= 0f || d2 >= limite * limite) continue;
+                float dentro = rActual - Mathf.Sqrt(d2) + holgura;
                 if (dentro > margenDentro) margenDentro = dentro;
             }
             for (int i = 0; i < fundidas.Count; i++)
             {
                 ZonaDeColor z = fundidas[i];
                 if (!z || z.soloPanorama || z.alcance <= 0.001f) continue;
-                float dentro = z.alcance - Vector3.Distance(posicionMundo, z.transform.position) + holgura;
+                Vector3 d = posicionMundo - z.transform.position;
+                float d2 = d.sqrMagnitude;
+                float limite = z.alcance + holgura - margenDentro;
+                if (limite <= 0f || d2 >= limite * limite) continue;
+                float dentro = z.alcance - Mathf.Sqrt(d2) + holgura;
                 if (dentro > margenDentro) margenDentro = dentro;
             }
             return margenDentro >= 0f;
+        }
+
+        /// <summary>Comprobación booleana rápida con salida temprana y sin raíces cuadradas.</summary>
+        public static bool AlcanzaRapido(Vector3 posicionMundo, float holgura = 0.25f)
+        {
+            for (int i = 0; i < activas.Count; i++)
+            {
+                ZonaDeColor z = activas[i];
+                if (!z || z.soloPanorama) continue;
+                float rActual = z.radioActual;
+                if (rActual <= 0.001f) continue;
+                float limite = rActual + holgura;
+                if (limite < 0f) continue;
+                Vector3 d = posicionMundo - z.transform.position;
+                if (d.sqrMagnitude <= limite * limite) return true;
+            }
+            for (int i = 0; i < fundidas.Count; i++)
+            {
+                ZonaDeColor z = fundidas[i];
+                if (!z || z.soloPanorama || z.alcance <= 0.001f) continue;
+                float limite = z.alcance + holgura;
+                if (limite < 0f) continue;
+                Vector3 d = posicionMundo - z.transform.position;
+                if (d.sqrMagnitude <= limite * limite) return true;
+            }
+            return false;
         }
 
         public event Action<ZonaDeColor> AlComenzar;
@@ -96,8 +165,8 @@ namespace PortSemblant
             {
                 if (tecnica == value) return;
                 tecnica = value;
-                if (fundidas.Contains(this)) secasSucias = true;
-                if (activas.Contains(this) || fundidas.Contains(this)) Subir();
+                if (enFundidas) MarcarSecasSucias();
+                if (enActivas || enFundidas) Subir();
             }
         }
 
@@ -107,14 +176,16 @@ namespace PortSemblant
         public void Preparar(GameObject signo, Renderer[] letrero, Color[] p, float a, TecnicaDeColor t)
         {
             signoRehecho = signo; impresos = letrero; paleta = p; alcance = a; tecnica = t;
-            if (fundidas.Contains(this)) secasSucias = true;
-            if (activas.Contains(this) || fundidas.Contains(this)) Subir();
+            ActualizarRadioActual();
+            if (enFundidas) MarcarSecasSucias();
+            if (enActivas || enFundidas) Subir();
         }
 
         public void ConfigurarTiempos(float nuevaDuracion, float nuevoSecado)
         {
             duracion = Mathf.Max(0.01f, nuevaDuracion);
             secado = Mathf.Max(0f, nuevoSecado);
+            ActualizarRadioActual();
         }
 
         /// <summary>La ciudad usa el signo: empieza a volver el color.</summary>
@@ -129,23 +200,24 @@ namespace PortSemblant
 
             if (segundos >= totalSeguro)
             {
-                if (!fundidas.Contains(this) && fundidas.Count >= MaximoFundidas)
+                if (!enFundidas && fundidas.Count >= MaximoFundidas)
                 {
                     Debug.LogWarning("Demasiadas zonas secas fundidas.", this);
                     return;
                 }
                 tiempo = segundos;
+                radioActual = alcance;
                 Mostrar(true);
                 RetirarImpresos();
-                activas.Remove(this);
-                if (!fundidas.Contains(this)) fundidas.Add(this);
-                secasSucias = true;
+                QuitarActiva(this);
+                AgregarFundida(this);
+                SincronizarReloj();
                 Subir();
                 if (!eraActiva) AlComenzar?.Invoke(this);
                 return;
             }
 
-            if (!activas.Contains(this))
+            if (!enActivas)
             {
                 FundirSecasEnActivas();
                 if (activas.Count >= Maximo)
@@ -156,10 +228,12 @@ namespace PortSemblant
             }
 
             tiempo = segundos;
+            ActualizarRadioActual();
             Mostrar(true);
             if (tiempo >= durSegura) RetirarImpresos();
-            if (fundidas.Remove(this)) secasSucias = true;
-            if (!activas.Contains(this)) activas.Add(this);
+            QuitarFundida(this);
+            AgregarActiva(this);
+            SincronizarReloj();
             Subir();
             if (!eraActiva) AlComenzar?.Invoke(this);
         }
@@ -167,22 +241,29 @@ namespace PortSemblant
         public void Retirar()
         {
             Mostrar(false);
-            bool cambio = activas.Remove(this);
-            if (fundidas.Remove(this)) { secasSucias = true; cambio = true; }
-            if (cambio) { Subir(); AlRetirar?.Invoke(this); }
+            bool cambio = QuitarActiva(this);
+            if (QuitarFundida(this)) cambio = true;
+            if (cambio)
+            {
+                SincronizarReloj();
+                Subir();
+                AlRetirar?.Invoke(this);
+            }
         }
 
         /// <summary>Solo cede el letrero de este signo; los demás simulacros resisten el color.</summary>
         void Mostrar(bool rehecho)
         {
-            if (signoRehecho) signoRehecho.SetActive(rehecho);
+            impresosRetirados = false;
+            if (signoRehecho && signoRehecho.activeSelf != rehecho) signoRehecho.SetActive(rehecho);
             if (impresos == null || impresos.Length == 0) return;
             bloqueMostrar ??= new MaterialPropertyBlock();
             float valorCede = rehecho ? 1f : 0f;
-            foreach (Renderer r in impresos)
+            for (int i = 0; i < impresos.Length; i++)
             {
+                Renderer r = impresos[i];
                 if (!r) continue;
-                r.enabled = true;
+                if (!r.enabled) r.enabled = true;
                 r.GetPropertyBlock(bloqueMostrar);
                 bloqueMostrar.SetFloat(IdCede, valorCede);
                 r.SetPropertyBlock(bloqueMostrar);
@@ -191,31 +272,125 @@ namespace PortSemblant
 
         void OnDisable()
         {
-            bool cambio = activas.Remove(this);
-            if (fundidas.Remove(this)) { secasSucias = true; cambio = true; }
-            if (cambio) { Subir(); AlRetirar?.Invoke(this); }
+            bool cambio = QuitarActiva(this);
+            if (QuitarFundida(this)) cambio = true;
+            if (cambio)
+            {
+                SincronizarReloj();
+                Subir();
+                AlRetirar?.Invoke(this);
+            }
         }
 
-        void Update()
+        void ActualizarRadioActual()
         {
-            if (!activas.Contains(this)) return;
-            tiempo += Time.deltaTime;
-            if (tiempo >= duracion) RetirarImpresos();
-            if (tiempo >= Total)
+            float t = Mathf.Clamp01(tiempo / Mathf.Max(duracion, 0.01f));
+            float avance = 1f - Mathf.Pow(1f - t, 2.2f) + Mathf.Sin(t * Mathf.PI * 4f) * 0.018f * (1f - t);
+            radioActual = alcance * avance;
+        }
+
+        static void MarcarSecasSucias()
+        {
+            secasSucias = true;
+            versionSecas++;
+        }
+
+        static bool AgregarActiva(ZonaDeColor z)
+        {
+            if (z.enActivas) return false;
+            z.enActivas = true;
+            activas.Add(z);
+            return true;
+        }
+
+        static bool QuitarActiva(ZonaDeColor z)
+        {
+            if (!z.enActivas) return false;
+            z.enActivas = false;
+            activas.Remove(z);
+            return true;
+        }
+
+        static bool AgregarFundida(ZonaDeColor z)
+        {
+            if (z.enFundidas || fundidas.Count >= MaximoFundidas) return false;
+            z.enFundidas = true;
+            fundidas.Add(z);
+            MarcarSecasSucias();
+            return true;
+        }
+
+        static bool QuitarFundida(ZonaDeColor z)
+        {
+            if (!z.enFundidas) return false;
+            z.enFundidas = false;
+            fundidas.Remove(z);
+            MarcarSecasSucias();
+            return true;
+        }
+
+        static void SincronizarReloj()
+        {
+            if (!Application.isPlaying) return;
+            if (activas.Count > 0)
             {
-                activas.Remove(this);
-                if (!fundidas.Contains(this) && fundidas.Count < MaximoFundidas) fundidas.Add(this);
-                secasSucias = true;
+                if (!relojActivas)
+                {
+                    var go = new GameObject("RelojZonasDeColor") { hideFlags = HideFlags.HideAndDontSave };
+                    DontDestroyOnLoad(go);
+                    relojActivas = go.AddComponent<ZonaDeColorReloj>();
+                }
+                if (!relojActivas.enabled) relojActivas.enabled = true;
             }
+            else if (relojActivas && relojActivas.enabled)
+            {
+                relojActivas.enabled = false;
+            }
+        }
+
+        static void AvanzarActivas(float dt)
+        {
+            if (activas.Count == 0)
+            {
+                SincronizarReloj();
+                return;
+            }
+
+            for (int i = activas.Count - 1; i >= 0; i--)
+            {
+                ZonaDeColor z = activas[i];
+                if (!z)
+                {
+                    activas.RemoveAt(i);
+                    continue;
+                }
+                z.tiempo += dt;
+                if (z.tiempo >= z.duracion && !z.impresosRetirados) z.RetirarImpresos();
+                if (z.tiempo >= z.Total)
+                {
+                    z.radioActual = z.alcance;
+                    z.enActivas = false;
+                    activas.RemoveAt(i);
+                    AgregarFundida(z);
+                }
+                else
+                {
+                    z.ActualizarRadioActual();
+                }
+            }
+
+            SincronizarReloj();
             Subir();
         }
 
         // Al terminar no puede quedar ningún resto del simulacro.
         void RetirarImpresos()
         {
+            if (impresosRetirados) return;
+            impresosRetirados = true;
             if (impresos == null) return;
-            foreach (Renderer r in impresos)
-                if (r) r.enabled = false;
+            for (int i = 0; i < impresos.Length; i++)
+                if (impresos[i] && impresos[i].enabled) impresos[i].enabled = false;
         }
 
         static void FundirSecasEnActivas()
@@ -223,10 +398,16 @@ namespace PortSemblant
             for (int i = activas.Count - 1; i >= 0; i--)
             {
                 ZonaDeColor z = activas[i];
-                if (!z || !z.Seca) continue;
+                if (!z)
+                {
+                    activas.RemoveAt(i);
+                    continue;
+                }
+                if (!z.Seca) continue;
+                z.radioActual = z.alcance;
+                z.enActivas = false;
                 activas.RemoveAt(i);
-                if (!fundidas.Contains(z) && fundidas.Count < MaximoFundidas) fundidas.Add(z);
-                secasSucias = true;
+                AgregarFundida(z);
             }
         }
 
@@ -246,6 +427,7 @@ namespace PortSemblant
                 // Capilaridad: sale rápido y se frena. Dos pulsos, como una mano que vuelve a cargar agua.
                 float avance = 1f - Mathf.Pow(1f - t, 2.2f) + Mathf.Sin(t * Mathf.PI * 4f) * 0.018f * (1f - t);
                 float rActual = z.alcance * avance;
+                z.radioActual = rActual;
                 zona[i] = new Vector4(o.x, o.y, o.z, rActual);
                 float denomHum = Mathf.Max(0.001f, dur * 0.4f + Mathf.Max(0f, z.secado));
                 float humedad = 1f - Mathf.SmoothStep(0f, 1f, (z.tiempo - dur * 0.6f) / denomHum);
@@ -287,14 +469,14 @@ namespace PortSemblant
                 if (z.tecnica != TecnicaDeColor.Acuarela) tieneOtrasTecnicas = true;
             }
 
-            Shader.SetGlobalVectorArray("_PSZona", zona);
-            Shader.SetGlobalVectorArray("_PSZonaEstado", estado);
-            Shader.SetGlobalVectorArray("_PSPaleta", colores);
-            Shader.SetGlobalFloat("_PSZonas", activas.Count);
-            Shader.SetGlobalFloat("_PSZonasSecas", visiblesSecas.Count);
-            Shader.SetGlobalFloat("_PSTieneTintaCorrida", tieneTintaCorrida ? 1f : 0f);
-            Shader.SetGlobalVector("_PSTintaCorridaRect", tieneTintaCorrida ? new Vector4(tcMinX, tcMinZ, tcMaxX, tcMaxZ) : Vector4.zero);
-            Shader.SetGlobalFloat("_PSTieneOtrasTecnicas", tieneOtrasTecnicas ? 1f : 0f);
+            Shader.SetGlobalVectorArray(IdZona, zona);
+            Shader.SetGlobalVectorArray(IdZonaEstado, estado);
+            Shader.SetGlobalVectorArray(IdPaleta, colores);
+            Shader.SetGlobalFloat(IdZonas, activas.Count);
+            Shader.SetGlobalFloat(IdZonasSecas, visiblesSecas.Count);
+            Shader.SetGlobalFloat(IdTieneTintaCorrida, tieneTintaCorrida ? 1f : 0f);
+            Shader.SetGlobalVector(IdTintaCorridaRect, tieneTintaCorrida ? new Vector4(tcMinX, tcMinZ, tcMaxX, tcMaxZ) : Vector4.zero);
+            Shader.SetGlobalFloat(IdTieneOtrasTecnicas, tieneOtrasTecnicas ? 1f : 0f);
         }
 
         /// <summary>
@@ -323,11 +505,11 @@ namespace PortSemblant
             if (total == 0)
             {
                 AsegurarTexturas(1);
-                Shader.SetGlobalVector("_PSMapaRect", Vector4.zero);
-                Shader.SetGlobalVector("_PSMapaTam", new Vector4(LadoMapa, LadoMapa, 0f, 1f / LadoMapa));
-                Shader.SetGlobalVector("_PSDatosTam", new Vector4(5f, 1f / capacidadDatos, capacidadDatos, 0f));
-                Shader.SetGlobalTexture("_PSMapaSeco", mapaSeco);
-                Shader.SetGlobalTexture("_PSDatosSecos", datosSecos);
+                Shader.SetGlobalVector(IdMapaRect, Vector4.zero);
+                Shader.SetGlobalVector(IdMapaTam, new Vector4(LadoMapa, LadoMapa, 0f, 1f / LadoMapa));
+                Shader.SetGlobalVector(IdDatosTam, new Vector4(5f, 1f / capacidadDatos, capacidadDatos, 0f));
+                Shader.SetGlobalTexture(IdMapaSeco, mapaSeco);
+                Shader.SetGlobalTexture(IdDatosSecos, datosSecos);
                 return;
             }
 
@@ -399,11 +581,11 @@ namespace PortSemblant
             mapaSeco.SetPixels32(celdasMapa);
             mapaSeco.Apply(false, false);
 
-            Shader.SetGlobalVector("_PSMapaRect", new Vector4(minX, minZ, 1f / tamX, 1f / tamZ));
-            Shader.SetGlobalVector("_PSMapaTam", new Vector4(LadoMapa, LadoMapa, desborde ? 1f : 0f, 1f / LadoMapa));
-            Shader.SetGlobalVector("_PSDatosTam", new Vector4(5f, 1f / capacidadDatos, capacidadDatos, 0f));
-            Shader.SetGlobalTexture("_PSMapaSeco", mapaSeco);
-            Shader.SetGlobalTexture("_PSDatosSecos", datosSecos);
+            Shader.SetGlobalVector(IdMapaRect, new Vector4(minX, minZ, 1f / tamX, 1f / tamZ));
+            Shader.SetGlobalVector(IdMapaTam, new Vector4(LadoMapa, LadoMapa, desborde ? 1f : 0f, 1f / LadoMapa));
+            Shader.SetGlobalVector(IdDatosTam, new Vector4(5f, 1f / capacidadDatos, capacidadDatos, 0f));
+            Shader.SetGlobalTexture(IdMapaSeco, mapaSeco);
+            Shader.SetGlobalTexture(IdDatosSecos, datosSecos);
         }
 
         static bool InsertarEnCelda(int baseIdx, byte codigo)

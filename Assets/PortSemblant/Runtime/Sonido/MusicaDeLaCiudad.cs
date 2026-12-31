@@ -45,6 +45,7 @@ namespace PortSemblant.Sonido
         float[] ultimosTiempos = Array.Empty<float>();
         float[] ultimosVolumenes = Array.Empty<float>();
         float[] ultimosCortes = Array.Empty<float>();
+        bool[] esBucle = Array.Empty<bool>();
         readonly Dictionary<int, int> turnos = new();
         GestorDeMundo gestor;
         int lugarActual = LugarMuelle;
@@ -52,6 +53,10 @@ namespace PortSemblant.Sonido
         float retirada;
         float siguienteConsulta;
         float cercaniaSimulacro;
+        float fraccionRehechaCache;
+        bool fraccionRehechaSucia = true;
+        bool estadoAplicado;
+        float ultimaEscalaMusica = -1f;
 
         public int LugarActual => lugarActual;
         public float Apertura => apertura;
@@ -74,24 +79,68 @@ namespace PortSemblant.Sonido
         {
             piezas = nuevas ?? Array.Empty<PiezaDeLugar>();
             objetivo = seguir;
+            estadoAplicado = false;
         }
 
         public void CambiarALugar(int lugar)
         {
-            if (Indice(lugar) >= 0) lugarActual = lugar;
+            if (Indice(lugar) >= 0 && lugarActual != lugar)
+            {
+                lugarActual = lugar;
+                estadoAplicado = false;
+            }
         }
 
         void OnEnable()
         {
             CrearFuentes();
-            MezcladorDeVolumen.AlCambiarVolumenes += Aplicar;
+            estadoAplicado = false;
+            fraccionRehechaSucia = true;
+            MezcladorDeVolumen.AlCambiarVolumenes += AlCambiarVolumenes;
         }
 
         void OnDisable()
         {
-            MezcladorDeVolumen.AlCambiarVolumenes -= Aplicar;
+            MezcladorDeVolumen.AlCambiarVolumenes -= AlCambiarVolumenes;
+            DesconectarGestor();
+            estadoAplicado = false;
             for (int i = 0; i < fuentes.Length; i++)
                 if (fuentes[i]) fuentes[i].Stop();
+        }
+
+        void OnDestroy() => DesconectarGestor();
+
+        void AlCambiarVolumenes()
+        {
+            estadoAplicado = false;
+            Aplicar();
+        }
+
+        void AlCambiarProgresoSigno(SignoEnEscena _, ResultadoDeSoltar __) => fraccionRehechaSucia = true;
+        void AlCambiarProgresoMundo(DatosDeMundo _) => fraccionRehechaSucia = true;
+        void AlCambiarProgresoSimple() => fraccionRehechaSucia = true;
+
+        void ConectarGestor(GestorDeMundo g)
+        {
+            if (gestor == g) return;
+            DesconectarGestor();
+            gestor = g;
+            if (!gestor) return;
+            gestor.AlSignoRehecho += AlCambiarProgresoSigno;
+            gestor.AlCambiarDeMundo += AlCambiarProgresoMundo;
+            gestor.AlRestaurarEstado += AlCambiarProgresoSimple;
+            gestor.AlVolverATitulo += AlCambiarProgresoSimple;
+            fraccionRehechaSucia = true;
+        }
+
+        void DesconectarGestor()
+        {
+            if (!gestor) return;
+            gestor.AlSignoRehecho -= AlCambiarProgresoSigno;
+            gestor.AlCambiarDeMundo -= AlCambiarProgresoMundo;
+            gestor.AlRestaurarEstado -= AlCambiarProgresoSimple;
+            gestor.AlVolverATitulo -= AlCambiarProgresoSimple;
+            gestor = null;
         }
 
         void Update()
@@ -99,12 +148,30 @@ namespace PortSemblant.Sonido
             if (Time.unscaledTime >= siguienteConsulta)
             {
                 siguienteConsulta = Time.unscaledTime + 0.25f;
-                if (!gestor) gestor = FindAnyObjectByType<GestorDeMundo>();
+                if (!gestor) ConectarGestor(GestorDeMundo.Instancia ? GestorDeMundo.Instancia : FindAnyObjectByType<GestorDeMundo>());
                 if (gestor) CambiarALugar(ResolverLugar());
                 cercaniaSimulacro = CercaniaDeSimulacro();
             }
 
-            float metaApertura = gestor ? FraccionRehecha(gestor) : 0f;
+            float metaApertura;
+            if (lugarActual == LugarMuelle || lugarActual > 5)
+            {
+                metaApertura = 1f;
+            }
+            else if (gestor)
+            {
+                if (fraccionRehechaSucia)
+                {
+                    fraccionRehechaCache = FraccionRehecha(gestor);
+                    fraccionRehechaSucia = false;
+                }
+                metaApertura = fraccionRehechaCache;
+            }
+            else
+            {
+                metaApertura = 0f;
+            }
+
             float aviso = gestor && gestor.AvisoSimulacro ? gestor.AvisoSimulacro.NivelActual : 0f;
             Avanzar(Time.unscaledDeltaTime, metaApertura, Mathf.Max(aviso, cercaniaSimulacro));
         }
@@ -116,17 +183,34 @@ namespace PortSemblant.Sonido
             dt = Mathf.Max(0f, dt);
             // El Regreso y el muelle no van velados: allí la partitura ya está abierta.
             if (lugarActual == LugarMuelle || lugarActual > 5) metaApertura = 1f;
-            apertura = Mathf.MoveTowards(apertura, Mathf.Clamp01(metaApertura), dt / 6f);
-            retirada = Mathf.MoveTowards(retirada, Mathf.Clamp01(simulacro), dt / 1.2f);
-            CederAlTerminar();
+
+            bool cambio = !estadoAplicado || !Mathf.Approximately(MezcladorDeVolumen.Musica, ultimaEscalaMusica);
+
+            float nuevaApertura = Mathf.MoveTowards(apertura, Mathf.Clamp01(metaApertura), dt / 6f);
+            if (nuevaApertura != apertura) { apertura = nuevaApertura; cambio = true; }
+
+            float nuevaRetirada = Mathf.MoveTowards(retirada, Mathf.Clamp01(simulacro), dt / 1.2f);
+            if (nuevaRetirada != retirada) { retirada = nuevaRetirada; cambio = true; }
+
+            if (CederAlTerminar()) cambio = true;
+
             int enTurno = Indice(lugarActual);
+            float pasoPeso = dt / duracionFundido;
             for (int i = 0; i < pesos.Length; i++)
             {
                 float previo = pesos[i];
-                pesos[i] = Mathf.MoveTowards(previo, i == enTurno ? 1f : 0f, dt / duracionFundido);
-                if (previo > 0f && pesos[i] <= 0f && Indice(piezas[i].lugar) == i) PasarTurno(piezas[i].lugar);
+                float meta = i == enTurno ? 1f : 0f;
+                if (previo != meta)
+                {
+                    float nuevo = Mathf.MoveTowards(previo, meta, pasoPeso);
+                    pesos[i] = nuevo;
+                    cambio = true;
+                    if (previo > 0f && nuevo <= 0f && Indice(piezas[i].lugar) == i) PasarTurno(piezas[i].lugar);
+                }
             }
-            Aplicar();
+
+            if (cambio)
+                Aplicar();
         }
 
         /// <summary>Da paso a la siguiente pieza del lugar. Con una sola pieza no cambia nada.</summary>
@@ -139,35 +223,41 @@ namespace PortSemblant.Sonido
                 int i = (actual + paso) % piezas.Length;
                 if (piezas[i].lugar != lugar) continue;
                 turnos[lugar] = i;
+                estadoAplicado = false;
                 return;
             }
         }
 
         /// <summary>Si la pieza en turno llegó a su final, la siguiente entra sin fundido, desde su propio silencio.</summary>
-        void CederAlTerminar()
+        bool CederAlTerminar()
         {
-            if (!Application.isPlaying) return;
+            if (!Application.isPlaying) return false;
             int i = Indice(lugarActual);
-            if (i < 0 || !fuentes[i] || !fuentes[i].clip || fuentes[i].loop) return;
+            if (i < 0 || !fuentes[i] || !fuentes[i].clip || esBucle[i]) return false;
             if (fuentes[i].isPlaying)
             {
                 ultimosTiempos[i] = fuentes[i].time;
-                return;
+                return false;
             }
-            if (ultimosTiempos[i] <= 0f || ultimosTiempos[i] < fuentes[i].clip.length - ColaEnSilencio) return;
+            if (ultimosTiempos[i] <= 0f || ultimosTiempos[i] < fuentes[i].clip.length - ColaEnSilencio) return false;
 
             float peso = pesos[i];
             pesos[i] = 0f;
             ultimosTiempos[i] = 0f;
             PasarTurno(lugarActual);
             pesos[Indice(lugarActual)] = peso;
+            return true;
         }
 
         void Aplicar()
         {
+            float escalaMusica = MezcladorDeVolumen.Musica;
+            ultimaEscalaMusica = escalaMusica;
+            estadoAplicado = true;
+
             float comun = Mathf.Lerp(NivelVelado, 1f, apertura)
                 * (1f - RetiradaMaxima * retirada)
-                * MezcladorDeVolumen.Musica;
+                * escalaMusica;
             float corte = CorteVelado * Mathf.Pow(CorteAbierto / CorteVelado, apertura);
 
             for (int i = 0; i < fuentes.Length; i++)
@@ -218,14 +308,18 @@ namespace PortSemblant.Sonido
         {
             if (!objetivo || MezcladorDeVolumen.Simulacro <= 0f) return 0f;
             float mayor = 0f;
+            Vector3 posObj = objetivo.position;
             var activos = SonidoSimulacro.Activos;
             for (int i = 0; i < activos.Count; i++)
             {
                 SonidoSimulacro sim = activos[i];
                 if (!sim || !sim.EstaSonando) continue;
-                float d = Vector3.Distance(sim.transform.position, objetivo.position);
+                float dMax = sim.DistanciaMaxima;
+                float dSq = (sim.transform.position - posObj).sqrMagnitude;
+                if (dSq >= dMax * dMax) continue;
+                float d = Mathf.Sqrt(dSq);
                 // Se retira del todo a un tercio del alcance: antes de eso el reclamo apenas asoma.
-                float cerca = Mathf.InverseLerp(sim.DistanciaMaxima, sim.DistanciaMaxima * 0.35f, d);
+                float cerca = Mathf.InverseLerp(dMax, dMax * 0.35f, d);
                 mayor = Mathf.Max(mayor, cerca * sim.IntensidadSinEscala);
             }
             return mayor;
@@ -265,16 +359,23 @@ namespace PortSemblant.Sonido
             ultimosTiempos = new float[piezas.Length];
             ultimosVolumenes = new float[piezas.Length];
             ultimosCortes = new float[piezas.Length];
+            esBucle = new bool[piezas.Length];
+            estadoAplicado = false;
             for (int i = 0; i < piezas.Length; i++)
             {
                 ultimosVolumenes[i] = -1f;
                 ultimosCortes[i] = -1f;
                 int lugar = piezas[i].lugar;
+                int piezasEnLugar = 0;
+                for (int j = 0; j < piezas.Length; j++)
+                    if (piezas[j].lugar == lugar) piezasEnLugar++;
+                bool bucle = piezasEnLugar < 2;
+                esBucle[i] = bucle;
                 var go = new GameObject("Música · Lugar " + lugar);
                 go.transform.SetParent(transform, false);
                 AudioSource f = go.AddComponent<AudioSource>();
                 f.clip = piezas[i].clip;
-                f.loop = Array.FindAll(piezas, p => p.lugar == lugar).Length < 2;
+                f.loop = bucle;
                 f.playOnAwake = false;
                 f.spatialBlend = 0f;
                 f.dopplerLevel = 0f;

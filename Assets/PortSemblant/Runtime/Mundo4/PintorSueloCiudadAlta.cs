@@ -136,23 +136,26 @@ namespace PortSemblant.Mundo4
             }
         }
 
+        static readonly int IdValor = Shader.PropertyToID("_Valor");
+        readonly HashSet<int> bufferVigentes = new();
+
         public void Sincronizar(IReadOnlyList<TrazoSueloCiudadAlta> trazos)
         {
             AsegurarPool();
 
             // Marca cuáles siguen vigentes.
-            var vigentes = new HashSet<int>();
+            bufferVigentes.Clear();
             if (trazos != null)
             {
                 for (int i = 0; i < trazos.Count; i++)
-                    if (trazos[i] != null) vigentes.Add(trazos[i].id);
+                    if (trazos[i] != null) bufferVigentes.Add(trazos[i].id);
             }
 
             // Libera piezas ya borradas (p. ej. firmas de la Silueta cubiertas por voces distintas).
             for (int i = 0; i < pool.Count; i++)
             {
                 PiezaSuelo p = pool[i];
-                if (p.IdTrazo >= 0 && !vigentes.Contains(p.IdTrazo))
+                if (p.IdTrazo >= 0 && !bufferVigentes.Contains(p.IdTrazo))
                 {
                     activasPorId.Remove(p.IdTrazo);
                     p.IdTrazo = -1;
@@ -202,7 +205,7 @@ namespace PortSemblant.Mundo4
                         libre.RendererHalo.sharedMaterial = matHaloPintado ? matHaloPintado : matTintaBase;
                         bloque ??= new MaterialPropertyBlock();
                         libre.RendererHalo.GetPropertyBlock(bloque);
-                        bloque.SetFloat("_Valor", 0.06f);
+                        bloque.SetFloat(IdValor, 0.06f);
                         libre.RendererHalo.SetPropertyBlock(bloque);
                     }
                     libre.RendererPlaca.sharedMaterial = MaterialParaNombre(t.nombre);

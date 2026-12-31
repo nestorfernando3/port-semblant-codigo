@@ -15,7 +15,7 @@ namespace PortSemblant.Sonido
         readonly float alturaMin, alturaMax;
         readonly float intensidadMin, intensidadMax;
         readonly bool sinPulsoRegular;
-        readonly List<int> candidatos = new();
+        readonly List<int> candidatos;
         readonly HashSet<long> trigramas = new();
 
         Random azar;
@@ -38,6 +38,7 @@ namespace PortSemblant.Sonido
             bool evitarPulsoRegular = false)
         {
             cantidad = Math.Max(1, cantidadPiezas);
+            candidatos = new List<int>(cantidad);
             familias = familiasPorPieza != null && familiasPorPieza.Length == cantidad ? familiasPorPieza : null;
             esperaMin = esperaMinima;
             esperaMax = esperaMaxima;

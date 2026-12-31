@@ -18,6 +18,7 @@ namespace PortSemblant.Comun
 
         readonly TextGenerator generadorTexto = new();
         Canvas lienzo;
+        RectTransform rectTransformLienzo;
         RectTransform rectGlobo;
         Image imagenHoja;
         Text textoGlobo;
@@ -32,7 +33,11 @@ namespace PortSemblant.Comun
         bool activo;
         bool tienePosicionSuave;
         Vector2 posSuave;
+        bool tienePosAnclada;
+        Vector2 ultimaPosAnclada;
+        float ultimoAlpha = -1f;
 
+        public bool Activo => activo;
         public bool Visible => activo && lienzo && lienzo.gameObject.activeSelf;
         public string TextoActual => Visible && textoGlobo ? textoGlobo.text : string.Empty;
         public RectTransform RectGlobo => rectGlobo;
@@ -98,12 +103,15 @@ namespace PortSemblant.Comun
 
         public void Ocultar()
         {
+            if (!activo && (!lienzo || !lienzo.gameObject.activeSelf)) return;
             activo = false;
             tiempoRestante = 0f;
             claveActiva = null;
             textoDirecto = null;
             ancla = null;
             tienePosicionSuave = false;
+            tienePosAnclada = false;
+            ultimoAlpha = -1f;
             if (lienzo && lienzo.gameObject.activeSelf)
                 lienzo.gameObject.SetActive(false);
         }
@@ -137,7 +145,7 @@ namespace PortSemblant.Comun
             if (!lienzo.gameObject.activeSelf)
                 lienzo.gameObject.SetActive(true);
 
-            Rect rectLienzo = ((RectTransform)lienzo.transform).rect;
+            Rect rectLienzo = rectTransformLienzo.rect;
             Vector2 tam = rectGlobo.sizeDelta;
             Vector2 deseada = new(vp.x * rectLienzo.width, vp.y * rectLienzo.height);
             Rect rectTarjeta = PosicionadorDeAvisoEnPantalla.RectanguloTarjetaObjetivo(rectTarjetaObjetivo, rectLienzo);
@@ -159,11 +167,21 @@ namespace PortSemblant.Comun
                 posSuave = Vector2.Lerp(posSuave, destino, 1f - Mathf.Exp(-14f * Mathf.Clamp(dt, 0.001f, 0.05f)));
             }
 
-            rectGlobo.anchoredPosition = posSuave;
+            if (!tienePosAnclada || (posSuave - ultimaPosAnclada).sqrMagnitude > 0.01f)
+            {
+                rectGlobo.anchoredPosition = posSuave;
+                ultimaPosAnclada = posSuave;
+                tienePosAnclada = true;
+            }
             if (grupo)
             {
                 float salida = tiempoRestante < 0.35f ? Mathf.Clamp01(tiempoRestante / 0.35f) : 1f;
-                grupo.alpha = OpcionesDelJuego.ReducirMovimiento ? 1f : salida;
+                float alpha = OpcionesDelJuego.ReducirMovimiento ? 1f : salida;
+                if (Mathf.Abs(alpha - ultimoAlpha) > 0.002f)
+                {
+                    grupo.alpha = alpha;
+                    ultimoAlpha = alpha;
+                }
             }
         }
 
@@ -212,6 +230,7 @@ namespace PortSemblant.Comun
             var go = new GameObject("GloboDePapelComun");
             go.transform.SetParent(transform, false);
             lienzo = go.AddComponent<Canvas>();
+            rectTransformLienzo = (RectTransform)lienzo.transform;
             lienzo.renderMode = RenderMode.ScreenSpaceOverlay;
             lienzo.sortingOrder = 39;
 

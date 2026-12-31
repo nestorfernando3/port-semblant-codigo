@@ -203,7 +203,7 @@ namespace PortSemblant.Mercado
             }
         }
 
-        static Vector3 PuntoDeVoz(PuestoMercadoJuego puesto)
+        Vector3 PuntoDeVoz(PuestoMercadoJuego puesto)
         {
             Transform ancla = BuscarAnclaVendedorDePuesto(puesto);
             return ancla ? ancla.position + Vector3.up * 1.4f : puesto.PosicionLetreroMundo;

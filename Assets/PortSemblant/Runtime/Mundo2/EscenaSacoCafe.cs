@@ -355,9 +355,13 @@ namespace PortSemblant.Mundo2
             DesecharAccionesAbandono();
         }
 
+        bool companeroReposoAplicado;
+        bool simulacroBuscado;
+
         void Update()
         {
             if (!Application.isPlaying) return;
+            if (!camaraAcercadaActiva && estado != EstadoEscenaCafe.EnCurso) return;
             if (EstaPausadaPorMenu()) return;
 
             if (camaraAcercadaActiva)
@@ -373,9 +377,14 @@ namespace PortSemblant.Mundo2
         {
             if (estado == EstadoEscenaCafe.Inactiva)
             {
-                AplicarCompaneroEnReposo();
+                if (!companeroReposoAplicado)
+                {
+                    AplicarCompaneroEnReposo();
+                    companeroReposoAplicado = true;
+                }
                 return;
             }
+            companeroReposoAplicado = false;
 
             float dur = DuracionDeUso(usoActivo);
             if (estado == EstadoEscenaCafe.EnCurso)
@@ -1829,7 +1838,11 @@ namespace PortSemblant.Mundo2
 
         void SilenciarSimulacroSiExiste()
         {
-            if (!simulacroCache) simulacroCache = GetComponentInChildren<SonidoSimulacro>(true);
+            if (!simulacroBuscado)
+            {
+                simulacroBuscado = true;
+                simulacroCache = GetComponentInChildren<SonidoSimulacro>(true);
+            }
             if (simulacroCache && simulacroCache.EstaSonando) simulacroCache.Detener();
         }
 

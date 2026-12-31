@@ -204,6 +204,12 @@ namespace PortSemblant.Mercado
                 esqueletoPropio = new EsqueletoPersonaje(transform);
 
             OrigenEstable.Fijar(gameObject);
+            if (esqueletoPropio != null)
+            {
+                musloDCache = esqueletoPropio.ObtenerTransform("Muslo.D");
+                musloICache = esqueletoPropio.ObtenerTransform("Muslo.I");
+                cabezaCache = esqueletoPropio.Cabeza;
+            }
             RecopilarRenderersCuerpo();
             bloqueCuerpo = new MaterialPropertyBlock();
             bloqueNube = new MaterialPropertyBlock();
@@ -214,6 +220,16 @@ namespace PortSemblant.Mercado
         {
             if (gestoNudoPropio) gestoNudoPropio.MarcarAccionDeManos(this, false);
         }
+
+        Transform musloDCache;
+        Transform musloICache;
+        Transform cabezaCache;
+        bool nubeBloqueInicializado;
+        float ultTachadoNube, ultDeshacerNube, ultOpacidadNube;
+        Color ultTinteNube;
+        bool cuerpoBloqueInicializado;
+        Vector4 ultTinteCuerpo;
+        float ultDesvanecerCuerpo;
 
         void OnDestroy()
         {
@@ -1089,24 +1105,32 @@ namespace PortSemblant.Mercado
             }
             if (esqueletoPropio == null) return;
 
+            bool reducir = OpcionesDelJuego.ReducirMovimiento;
+            bool necesitaPaso = !comportamiento && pasoActual > 0.05f;
+            bool necesitaCabeza = !reducir && (
+                (gestoDefraudada && relojGestoCabeza < 1.0f) ||
+                (gestoContenta && relojGestoCabeza < 1.2f) ||
+                (relojMiradaCuriosa > 0f && duracionMiradaCuriosa > 0.01f) ||
+                intensidadFrio > 0.1f);
+            bool testimonio = EnTestimonioAmbiguo;
+            if (!necesitaPaso && !necesitaCabeza && !testimonio) return;
+
             // Los habitantes aprobados de otros mundos sin ComportamientoPersonaje reciben un paso sobrio al caminar.
-            if (!comportamiento && pasoActual > 0.05f)
+            if (necesitaPaso)
             {
-                float zancada = Mathf.Sin(relojPaso) * (OpcionesDelJuego.ReducirMovimiento ? 9f : 18f) * pasoActual;
-                Transform md = esqueletoPropio.ObtenerTransform("Muslo.D");
-                Transform mi = esqueletoPropio.ObtenerTransform("Muslo.I");
-                if (md) md.localRotation *= Quaternion.Euler(zancada, 0f, 0f);
-                if (mi) mi.localRotation *= Quaternion.Euler(-zancada, 0f, 0f);
+                float zancada = Mathf.Sin(relojPaso) * (reducir ? 9f : 18f) * pasoActual;
+                if (musloDCache) musloDCache.localRotation *= Quaternion.Euler(zancada, 0f, 0f);
+                if (musloICache) musloICache.localRotation *= Quaternion.Euler(-zancada, 0f, 0f);
             }
 
-            if (EnTestimonioAmbiguo)
+            if (testimonio)
             {
-                AplicarGestoTestimonioAmbiguo(OpcionesDelJuego.ReducirMovimiento);
+                AplicarGestoTestimonioAmbiguo(reducir);
                 return;
             }
 
-            if (OpcionesDelJuego.ReducirMovimiento) return;
-            Transform cabeza = esqueletoPropio.Cabeza;
+            if (!necesitaCabeza) return;
+            Transform cabeza = cabezaCache ? cabezaCache : esqueletoPropio.Cabeza;
             if (!cabeza) return;
 
             if (gestoDefraudada && relojGestoCabeza < 1.0f)
@@ -1170,13 +1194,25 @@ namespace PortSemblant.Mercado
             float esc = 1f + deshacerActual * 0.12f;
             nubeTransform.localScale = new Vector3(0.68f * esc, 0.62f * esc, 1f);
 
-            rendererNube.GetPropertyBlock(bloqueNube);
-            bloqueNube.SetFloat(IdTachado, tachadoActual);
-            bloqueNube.SetFloat(IdDeshacer, deshacerActual);
-            bloqueNube.SetFloat(IdOpacidad, opacidadEfectiva);
             Color tinte = gestoContenta ? new Color(colorAcuarela.r, colorAcuarela.g, colorAcuarela.b, 0.85f) : Color.clear;
-            bloqueNube.SetColor(IdTinteAcuarela, tinte);
-            rendererNube.SetPropertyBlock(bloqueNube);
+            if (!nubeBloqueInicializado ||
+                Mathf.Abs(tachadoActual - ultTachadoNube) > 0.001f ||
+                Mathf.Abs(deshacerActual - ultDeshacerNube) > 0.001f ||
+                Mathf.Abs(opacidadEfectiva - ultOpacidadNube) > 0.001f ||
+                tinte != ultTinteNube)
+            {
+                nubeBloqueInicializado = true;
+                ultTachadoNube = tachadoActual;
+                ultDeshacerNube = deshacerActual;
+                ultOpacidadNube = opacidadEfectiva;
+                ultTinteNube = tinte;
+                rendererNube.GetPropertyBlock(bloqueNube);
+                bloqueNube.SetFloat(IdTachado, tachadoActual);
+                bloqueNube.SetFloat(IdDeshacer, deshacerActual);
+                bloqueNube.SetFloat(IdOpacidad, opacidadEfectiva);
+                bloqueNube.SetColor(IdTinteAcuarela, tinte);
+                rendererNube.SetPropertyBlock(bloqueNube);
+            }
         }
 
         void AplicarPropiedadesCuerpo()
@@ -1184,6 +1220,13 @@ namespace PortSemblant.Mercado
             Vector4 tinte = EnTestimonioAmbiguo && fuerzaAcuarela < 0.1f
                 ? new Vector4(0.86f, 0.86f, 0.86f, 0.48f)
                 : new Vector4(colorAcuarela.r, colorAcuarela.g, colorAcuarela.b, fuerzaAcuarela);
+            if (cuerpoBloqueInicializado &&
+                Mathf.Abs(desvanecerActual - ultDesvanecerCuerpo) < 0.001f &&
+                (tinte - ultTinteCuerpo).sqrMagnitude < 1e-6f)
+                return;
+            cuerpoBloqueInicializado = true;
+            ultTinteCuerpo = tinte;
+            ultDesvanecerCuerpo = desvanecerActual;
             for (int i = 0; i < renderersCuerpo.Length; i++)
             {
                 Renderer r = renderersCuerpo[i];

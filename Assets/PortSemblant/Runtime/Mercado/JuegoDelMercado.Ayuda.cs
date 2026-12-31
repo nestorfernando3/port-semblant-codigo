@@ -79,6 +79,9 @@ namespace PortSemblant.Mercado
         readonly Dictionary<Transform, CosaTirable> tirablesPorTransformAyuda = new();
         readonly Dictionary<int, string> huellasToldosCache = new();
         readonly Dictionary<string, string> huellasHojaCache = new(StringComparer.Ordinal);
+        readonly Dictionary<string, string> huellasSiluetaCache = new(StringComparer.Ordinal);
+        readonly Dictionary<string, string> huellasPezCache = new(StringComparer.Ordinal);
+        readonly Dictionary<string, string> huellasSueltoCache = new(StringComparer.Ordinal);
 
         InterfazAyudaMercado interfazAyuda;
         EfectosAyudaMercado efectosAyuda;
@@ -615,10 +618,16 @@ namespace PortSemblant.Mercado
             // 2. Silueta amenazando un letrero.
             if (silueta && silueta.Activa && silueta.AmenazandoLetrero && !SiluetaSiguiendoSenueloPez)
             {
+                string idObj = silueta.Logica.IdSignoObjetivo ?? string.Empty;
+                if (!huellasSiluetaCache.TryGetValue(idObj, out string huellaSil))
+                {
+                    huellaSil = "silueta:" + idObj;
+                    huellasSiluetaCache[idObj] = huellaSil;
+                }
                 return new ContextoAyudaMercado
                 {
                     Situacion = SituacionAyudaMercado.SiluetaEnCamino,
-                    Huella = "silueta:" + silueta.Logica.IdSignoObjetivo,
+                    Huella = huellaSil,
                     ClaveComentario = "mercado.ayuda.voz.silueta",
                     ClaveIndicacion = "mercado.ayuda.ind.silueta",
                     DestinoTransform = silueta.transform,
@@ -632,10 +641,16 @@ namespace PortSemblant.Mercado
             {
                 Vector3 puntoSoltar = CalcularPuntoParaSoltarPez(posFig);
                 if (anclaSoltarPezAyuda) anclaSoltarPezAyuda.position = puntoSoltar;
+                string idPez = dibujoLlevado.IdDibujo ?? string.Empty;
+                if (!huellasPezCache.TryGetValue(idPez, out string huellaPez))
+                {
+                    huellaPez = "pez:" + idPez;
+                    huellasPezCache[idPez] = huellaPez;
+                }
                 return new ContextoAyudaMercado
                 {
                     Situacion = SituacionAyudaMercado.PezCualquieraEnMano,
-                    Huella = "pez:" + dibujoLlevado.IdDibujo,
+                    Huella = huellaPez,
                     ClaveComentario = "mercado.ayuda.voz.pez",
                     ClaveIndicacion = "mercado.ayuda.ind.pez",
                     DestinoTransform = anclaSoltarPezAyuda,
@@ -651,7 +666,6 @@ namespace PortSemblant.Mercado
                 oficiosPorIdAyuda.TryGetValue(acierto.idSigno, out OficioDePuesto oficio);
                 Transform anclaDest = oficio ? oficio.PuntoPista : (dest != null ? dest.AnclaDelLetrero(contenedorHuecos) : null);
                 Vector3 posDest = anclaDest ? anclaDest.position : (dest != null ? dest.PosicionLetreroMundo : posFig + Vector3.forward * 4f);
-                string sufijoOficio = SufijoOficioParaSigno(acierto.idSigno);
 
                 if (!huellasHojaCache.TryGetValue(dibujoLlevado.IdDibujo, out string huellaHoja))
                 {
@@ -663,8 +677,8 @@ namespace PortSemblant.Mercado
                 {
                     Situacion = SituacionAyudaMercado.HojaBuenaEnMano,
                     Huella = huellaHoja,
-                    ClaveComentario = "mercado.ayuda.voz.oficio." + sufijoOficio,
-                    ClaveIndicacion = "mercado.ayuda.ind.oficio." + sufijoOficio,
+                    ClaveComentario = ClaveVozOficioParaSigno(acierto.idSigno),
+                    ClaveIndicacion = ClaveIndOficioParaSigno(acierto.idSigno),
                     DestinoTransform = anclaDest,
                     DestinoMundo = posDest,
                     OficioObjetivo = oficio,
@@ -676,10 +690,16 @@ namespace PortSemblant.Mercado
             DibujoSueltoMercado dibujoSuelto = BuscarDibujoUtilSueltoMasCercano(posFig);
             if (dibujoSuelto)
             {
+                string idSuelto = dibujoSuelto.IdDibujo ?? string.Empty;
+                if (!huellasSueltoCache.TryGetValue(idSuelto, out string huellaSuelto))
+                {
+                    huellaSuelto = "suelto:" + idSuelto;
+                    huellasSueltoCache[idSuelto] = huellaSuelto;
+                }
                 return new ContextoAyudaMercado
                 {
                     Situacion = SituacionAyudaMercado.DibujoUtilSuelto,
-                    Huella = "suelto:" + dibujoSuelto.IdDibujo,
+                    Huella = huellaSuelto,
                     ClaveComentario = "mercado.ayuda.voz.dibujo_suelto",
                     ClaveIndicacion = "mercado.ayuda.ind.dibujo_suelto",
                     DestinoTransform = dibujoSuelto.transform,
@@ -960,15 +980,26 @@ namespace PortSemblant.Mercado
             return mejor;
         }
 
-        static string SufijoOficioParaSigno(string idSigno) => idSigno switch
+        static string ClaveVozOficioParaSigno(string idSigno) => idSigno switch
         {
-            "umbral-cestas" => "cestas",
-            "frito" => "frito",
-            "hielo" => "hielo",
-            "vivo" => "vivo",
-            "seco" => "seco",
-            "toldos" => "toldos",
-            _ => "seco",
+            "umbral-cestas" => "mercado.ayuda.voz.oficio.cestas",
+            "frito" => "mercado.ayuda.voz.oficio.frito",
+            "hielo" => "mercado.ayuda.voz.oficio.hielo",
+            "vivo" => "mercado.ayuda.voz.oficio.vivo",
+            "seco" => "mercado.ayuda.voz.oficio.seco",
+            "toldos" => "mercado.ayuda.voz.oficio.toldos",
+            _ => "mercado.ayuda.voz.oficio.seco",
+        };
+
+        static string ClaveIndOficioParaSigno(string idSigno) => idSigno switch
+        {
+            "umbral-cestas" => "mercado.ayuda.ind.oficio.cestas",
+            "frito" => "mercado.ayuda.ind.oficio.frito",
+            "hielo" => "mercado.ayuda.ind.oficio.hielo",
+            "vivo" => "mercado.ayuda.ind.oficio.vivo",
+            "seco" => "mercado.ayuda.ind.oficio.seco",
+            "toldos" => "mercado.ayuda.ind.oficio.toldos",
+            _ => "mercado.ayuda.ind.oficio.seco",
         };
 
         AudioClip ClipAmbientalDeOficio(string idSigno) => idSigno switch

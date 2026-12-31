@@ -174,7 +174,11 @@ namespace PortSemblant.Edicion.Mundos
             Proteger(cont.Find("Cosas tirables de los recovecos"));
             Proteger(cont.Find("MuroDeHallazgos"));
             foreach (Transform t in cont.GetComponentsInChildren<Transform>(true))
-                if (t.name == "TablonesOrillaEste") Proteger(t);
+            {
+                if (t.name == "TablonesOrillaEste_Base" || t.name == "MarOrillaEste"
+                    || t.name == "CasaCallejon_1" || t.name == "CasaCallejon_3")
+                    Proteger(t);
+            }
 
             foreach (Transform t in animCtx.Telas) Proteger(t);
             foreach (Transform t in animCtx.HumosChimenea) Proteger(t);
@@ -185,111 +189,51 @@ namespace PortSemblant.Edicion.Mundos
             foreach (Transform t in animCtx.FlotantesAgua) Proteger(t);
             foreach (Transform t in animCtx.Girasoles) Proteger(t);
 
+            // CasaCallejon_1 y CasaCallejon_3 son anclas de azoteas: protegemos solo su nodo raíz para que
+            // no se borren al limpiar vacíos, pero sus hijos decorativos sin colisión sí pueden agruparse.
+            Transform casa1 = null, casa3 = null;
+            foreach (Transform t in cont.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "CasaCallejon_1") casa1 = t;
+                else if (t.name == "CasaCallejon_3") casa3 = t;
+            }
+            if (casa1) protegidos.Remove(casa1);
+            if (casa3) protegidos.Remove(casa3);
+
+            var candidatos = new List<MeshFilter>(512);
+            foreach (MeshFilter mf in cont.GetComponentsInChildren<MeshFilter>(false))
+                if (mf && mf.transform != casa1 && mf.transform != casa3)
+                    candidatos.Add(mf);
+
+            Transform lotes = MaterialesBase.Contenedor("Decorado combinado de recovecos", cont);
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Mercado",
+                "Recoveco_Lote",
+                cont,
+                candidatos,
+                mf =>
+                {
+                    Vector3 p = mf.transform.position;
+                    string lado = p.x < 0f ? "Oeste" : "Este";
+                    string tramo = p.z < 22f ? "Sur" : (p.z < 33f ? "Cen" : "Norte");
+                    return lado + "_" + tramo;
+                },
+                contenedorLotes: lotes,
+                protegidos: protegidos,
+                separarColisionador: true,
+                permitirImpreso: false,
+                limpiarSobrantes: true,
+                limpiarContenedoresVacios: false);
+
+            // Limpia contenedores vacíos sin tocar las casas soporte de azoteas ni grupos protegidos.
+            if (casa1) protegidos.Add(casa1);
+            if (casa3) protegidos.Add(casa3);
             bool EstaProtegido(Transform t)
             {
                 for (Transform cur = t; cur && cur != cont; cur = cur.parent)
                     if (protegidos.Contains(cur)) return true;
                 return false;
             }
-
-            // Agrupa separando lado oeste y lado este para no crear AABB que crucen la nave central
-            // (frustum culling limpio y sin interferir con las pruebas de encuadre de los puestos).
-            var grupos = new Dictionary<(bool ladoOeste, Material mat, ShadowCastingMode sombra), List<MeshFilter>>();
-            foreach (MeshFilter mf in cont.GetComponentsInChildren<MeshFilter>(false))
-            {
-                if (!mf || !mf.sharedMesh || !mf.sharedMesh.isReadable) continue;
-                GameObject go = mf.gameObject;
-                if (EstaProtegido(mf.transform)) continue;
-                if (mf.transform.childCount > 0) continue;
-                if (PrefabUtility.IsPartOfAnyPrefab(go)) continue;
-                if (go.GetComponent<Collider>() != null) continue;
-                if (go.GetComponent<MonoBehaviour>() != null) continue;
-
-                MeshRenderer mr = go.GetComponent<MeshRenderer>();
-                if (!mr || !mr.enabled || mr.sharedMaterials.Length != 1 || !mr.sharedMaterial) continue;
-
-                bool ladoOeste = mf.transform.position.x < 0f;
-                var clave = (ladoOeste, mr.sharedMaterial, mr.shadowCastingMode);
-                if (!grupos.TryGetValue(clave, out List<MeshFilter> lista))
-                {
-                    lista = new List<MeshFilter>(64);
-                    grupos[clave] = lista;
-                }
-                lista.Add(mf);
-            }
-
-            Transform lotes = MaterialesBase.Contenedor("Decorado combinado de recovecos", cont);
-            Matrix4x4 invCont = lotes.worldToLocalMatrix;
-            Directory.CreateDirectory("Assets/PortSemblant/Mallas");
-
-            var clavesOrdenadas = new List<(bool ladoOeste, Material mat, ShadowCastingMode sombra)>(grupos.Keys);
-            clavesOrdenadas.Sort((a, b) =>
-            {
-                int cmpLado = a.ladoOeste.CompareTo(b.ladoOeste);
-                if (cmpLado != 0) return cmpLado;
-                int cmp = string.CompareOrdinal(a.mat.name, b.mat.name);
-                return cmp != 0 ? cmp : a.sombra.CompareTo(b.sombra);
-            });
-
-            int indiceLote = 0;
-            foreach (var clave in clavesOrdenadas)
-            {
-                List<MeshFilter> lista = grupos[clave];
-                if (lista.Count < 2) continue;
-
-                var combines = new CombineInstance[lista.Count];
-                int totalVerts = 0;
-                for (int i = 0; i < lista.Count; i++)
-                {
-                    MeshFilter mf = lista[i];
-                    totalVerts += mf.sharedMesh.vertexCount;
-                    combines[i] = new CombineInstance
-                    {
-                        mesh = mf.sharedMesh,
-                        transform = invCont * mf.transform.localToWorldMatrix,
-                    };
-                }
-
-                string rutaMalla = $"Assets/PortSemblant/Mallas/Recoveco_Lote_{indiceLote:D2}.asset";
-                Mesh malla = AssetDatabase.LoadAssetAtPath<Mesh>(rutaMalla);
-                if (!malla)
-                {
-                    malla = new Mesh { name = $"Recoveco_Lote_{indiceLote:D2}" };
-                    AssetDatabase.CreateAsset(malla, rutaMalla);
-                }
-                else
-                {
-                    malla.Clear();
-                }
-
-                malla.indexFormat = totalVerts > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-                malla.CombineMeshes(combines, mergeSubMeshes: true, useMatrices: true);
-                malla.RecalculateBounds();
-                EditorUtility.SetDirty(malla);
-
-                string sufLado = clave.ladoOeste ? "Oeste" : "Este";
-                var goLote = new GameObject($"Lote_{indiceLote:D2}_{sufLado}_{clave.mat.name}");
-                goLote.transform.SetParent(lotes, false);
-                goLote.isStatic = true;
-                goLote.AddComponent<MeshFilter>().sharedMesh = malla;
-                var mrLote = goLote.AddComponent<MeshRenderer>();
-                mrLote.sharedMaterial = clave.mat;
-                mrLote.shadowCastingMode = clave.sombra;
-
-                for (int i = 0; i < lista.Count; i++)
-                    Object.DestroyImmediate(lista[i].gameObject);
-
-                indiceLote++;
-            }
-
-            // Elimina mallas sobrantes de corridas anteriores si bajó el número de lotes.
-            for (int extra = indiceLote; extra < 80; extra++)
-            {
-                string sobrante = $"Assets/PortSemblant/Mallas/Recoveco_Lote_{extra:D2}.asset";
-                if (File.Exists(sobrante)) AssetDatabase.DeleteAsset(sobrante);
-            }
-
-            // Limpia contenedores vacíos que quedaron sin hijos ni componentes tras combinar sus piezas.
             bool borro;
             do
             {
@@ -477,7 +421,7 @@ namespace PortSemblant.Edicion.Mundos
         {
             Transform este = MaterialesBase.Contenedor("Zona Este: Orilla de atrás", padre);
 
-            MaterialesBase.Caja("MarOrillaEste", este, 111.0f, -1.15f, 28.0f, 197.2f, 0.22f, 36.2f, mr.Base.Mar, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("MarOrillaEste", este, 111.0f, -1.15f, 28.0f, 197.2f, 0.22f, 36.2f, mr.Base.Mar, false));
             MaterialesBase.Caja("CantilPiedraEste", este, 12.55f, -0.60f, 28.0f, 0.36f, 1.22f, 36.2f, mr.Piedra, false);
 
             Transform muroSur = MaterialesBase.Contenedor("MuroSurOrilla", este);
@@ -503,14 +447,14 @@ namespace PortSemblant.Edicion.Mundos
             {
                 float cz = 12.8f + i * 4.05f;
                 Material matTabla = i % 2 == 0 ? mr.Madera : mr.MaderaEst;
-                MaterialesBase.Caja("TablonesOrillaEste_Tramo_" + i, deck, 16.85f, -0.06f, cz, 8.55f, 0.12f, 3.92f, matTabla, false);
+                SinSombra(MaterialesBase.Caja("TablonesOrillaEste_Tramo_" + i, deck, 16.85f, -0.06f, cz, 8.55f, 0.12f, 3.92f, matTabla, false));
                 SinSombra(MaterialesBase.Caja("VigaOrilla_" + i, deck, 16.85f, -0.22f, cz - 1.95f, 8.65f, 0.18f, 0.20f, mr.MaderaOsc, false));
-                FabricaDeModelos.Pilote(deck, new Vector3(13.2f, -2.55f, cz), i * 31f);
-                FabricaDeModelos.Pilote(deck, new Vector3(17.0f, -2.55f, cz), i * 47f + 15f);
-                FabricaDeModelos.Pilote(deck, new Vector3(20.7f, -2.55f, cz), -i * 39f);
+                FabricaDeModelos.Pilote(deck, new Vector3(13.2f, -2.55f, cz), i * 31f, conColision: false, proyectarSombra: false);
+                FabricaDeModelos.Pilote(deck, new Vector3(17.0f, -2.55f, cz), i * 47f + 15f, conColision: false, proyectarSombra: false);
+                FabricaDeModelos.Pilote(deck, new Vector3(20.7f, -2.55f, cz), -i * 39f, conColision: false, proyectarSombra: true);
             }
 
-            MaterialesBase.Caja("BordeMaderaAgua", deck, 21.08f, 0.12f, 27.0f, 0.24f, 0.24f, 32.6f, mr.MaderaOsc, false);
+            SinSombra(MaterialesBase.Caja("BordeMaderaAgua", deck, 21.08f, 0.12f, 27.0f, 0.24f, 0.24f, 32.6f, mr.MaderaOsc, false));
             for (int b = 0; b < 5; b++)
                 FabricaDeModelos.Bolardo(este, new Vector3(20.65f, 0f, 13.4f + b * 6.8f), b * 23f);
 
@@ -811,6 +755,7 @@ namespace PortSemblant.Edicion.Mundos
             if (tex) mat.SetTexture("_MainTex", tex);
             mat.SetFloat("_Opacidad", 1f);
             mat.SetFloat("_Semilla", indice);
+            mat.enableInstancing = true;
             EditorUtility.SetDirty(mat);
             return mat;
         }

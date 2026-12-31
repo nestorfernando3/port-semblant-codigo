@@ -180,7 +180,12 @@ namespace PortSemblant.Mercado
             AsegurarInicializado();
         }
 
-        void Awake() => AsegurarInicializado();
+        void Awake()
+        {
+            AsegurarInicializado();
+            if (estado == EstadoRespuestaVendedor.Reposo)
+                enabled = false;
+        }
 
         void AsegurarInicializado()
         {
@@ -327,6 +332,7 @@ namespace PortSemblant.Mercado
 
             if (murmullo && !pausado)
                 murmullo.FijarHablando(true);
+            enabled = true;
         }
 
         public void ActualizarBanderaDescolgar(bool descuelgaAlFinal) => mostraraDescolgar = descuelgaAlFinal;
@@ -342,6 +348,7 @@ namespace PortSemblant.Mercado
             pesoSenal = 0f;
             poseReducidaActual = PoseReducidaVendedor.Celebrar;
             if (murmullo) murmullo.FijarHablando(false);
+            enabled = true;
         }
 
         public void DetenerInmediato()
@@ -356,6 +363,7 @@ namespace PortSemblant.Mercado
             dotMiradaPista = 0f;
             RestaurarPosicionYClaridadInmediato();
             if (murmullo) murmullo.FijarHablando(false);
+            enabled = false;
         }
 
         void RestaurarPosicionYClaridadInmediato()
@@ -1146,9 +1154,15 @@ namespace PortSemblant.Mercado
             }
         }
 
+        bool claridadInicializada;
+
         void AplicarClaridadDePapel(float peso)
         {
-            claridadActual = Mathf.Clamp01(peso);
+            float nueva = Mathf.Clamp01(peso);
+            if (claridadInicializada && Mathf.Abs(nueva - claridadActual) < 0.002f)
+                return;
+            claridadInicializada = true;
+            claridadActual = nueva;
             bool activar = claridadActual > 0.005f;
 
             for (int i = 0; i < gruposClaridad.Count; i++)
@@ -1257,6 +1271,8 @@ namespace PortSemblant.Mercado
             }
         }
 
+        readonly Vector3[] bufferPuntosProyeccion = new Vector3[7];
+
         /// <summary>Proyecta el rectángulo de pantalla del cuerpo y brazo de quien vende (para evitar que el globo lo tape).</summary>
         public bool IntentarProyectarRectEnLienzo(Camera cam, Vector2 tamLienzo, out Rect rect)
         {
@@ -1266,7 +1282,7 @@ namespace PortSemblant.Mercado
             Vector3 cab = cabeza ? cabeza.position + Vector3.up * 0.16f : (pies + Vector3.up * 1.78f);
             Vector3 der = cam.transform.right * 0.30f;
 
-            Vector3[] pts = new Vector3[7];
+            Vector3[] pts = bufferPuntosProyeccion;
             pts[0] = pies - der;
             pts[1] = pies + der;
             pts[2] = cab - der;

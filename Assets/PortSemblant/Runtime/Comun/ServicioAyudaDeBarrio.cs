@@ -60,6 +60,7 @@ namespace PortSemblant.Comun
         GloboDePapelComun globos;
 
         Canvas lienzo;
+        RectTransform rectTransformLienzo;
         GraphicRaycaster raycaster;
         GameObject hojaGo;
         RectTransform rectHoja;
@@ -70,9 +71,11 @@ namespace PortSemblant.Comun
         Image separadorOferta;
         GameObject filaBotonesOferta;
         Button botonAceptar;
+        LayoutElement layoutAceptar;
         Text textoAceptar;
         Image lineaBaseAceptar;
         Button botonRechazar;
+        LayoutElement layoutRechazar;
         Text textoRechazar;
         Image lineaBaseRechazar;
         RectTransform aroRespaldo;
@@ -86,11 +89,32 @@ namespace PortSemblant.Comun
 
         ModoVisual modoVisual = ModoVisual.Oculto;
         float visibilidad;
+        float ultimaVisibilidadAplicada = -1f;
+        float ultimoDesplYAplicado = float.NaN;
+        bool hojaOcultaLimpia = true;
+        bool cursorSolicitado;
         bool usaMando;
         bool hiloControladoPorAyuda;
         bool ofertaMostradaEnFotogramaAnterior;
         int fotogramaInicioOferta = -1;
         ContextoDeAyudaDeBarrio ultimoContexto;
+
+        int versionTextoOControles;
+        bool cacheOfertaValida;
+        bool cacheOfertaMando;
+        IdiomaJuego cacheOfertaIdioma;
+        int cacheOfertaVersion = -1;
+        string cachePreguntaOferta = string.Empty;
+        string cacheLblAceptar = string.Empty;
+        string cacheLblRechazar = string.Empty;
+
+        bool cacheIndicacionValida;
+        bool cacheIndicacionMando;
+        IdiomaJuego cacheIndicacionIdioma;
+        int cacheIndicacionVersion = -1;
+        string cacheClaveIndicacion;
+        string cacheClaveZona;
+        string cacheTextoIndicacion = string.Empty;
 
         public event Action<ContextoDeAyudaDeBarrio> AlEmitirIndicioAmbiental;
         public event Action<ContextoDeAyudaDeBarrio> AlEmitirComentario;
@@ -130,7 +154,8 @@ namespace PortSemblant.Comun
             TextosDelJuego.AlCambiarIdioma -= AlCambiarIdioma;
             LiberarAtajos();
             SoltarHiloSiPropio();
-            if (gestor && gestor.Camara) gestor.Camara.SoltarCursorLibre(this);
+            if (cursorSolicitado && gestor && gestor.Camara) gestor.Camara.SoltarCursorLibre(this);
+            cursorSolicitado = false;
         }
 
         public void Reiniciar()
@@ -156,6 +181,27 @@ namespace PortSemblant.Comun
             OcultarHoja();
             if (aroRespaldo && aroRespaldo.gameObject.activeSelf)
                 aroRespaldo.gameObject.SetActive(false);
+        }
+
+        public bool NecesitaContexto(bool relojPausado) =>
+            !MedirAplicacion.EstaActivo
+            && !relojPausado
+            && OpcionesDelJuego.AyudaDeBarrios != ModoAyudaMercado.Ninguna;
+
+        public PasoDeAyudaDeBarrio ActualizarSinContexto(float dt, bool relojPausado)
+        {
+            if (MedirAplicacion.EstaActivo)
+            {
+                OcultarTodo();
+                return default;
+            }
+            ModoAyudaMercado modo = OpcionesDelJuego.AyudaDeBarrios;
+            bool senalarAntes = escalera.SenalarLugarActivo;
+            PasoDeAyudaDeBarrio paso = escalera.Avanzar(dt, relojPausado, modo, string.Empty);
+            OcultarTodo();
+            if (senalarAntes != escalera.SenalarLugarActivo)
+                AlCambiarLocalizacion?.Invoke();
+            return paso;
         }
 
         public PasoDeAyudaDeBarrio Actualizar(float dt, bool relojPausado, ContextoDeAyudaDeBarrio contexto, Camera camara)
@@ -204,19 +250,15 @@ namespace PortSemblant.Comun
                 ProcesarEntradaOferta();
                 if (escalera.OfertaLocalizarActiva)
                 {
-                    string pregunta = TextosDelJuego.Obtener("mercado.ayuda.oferta.pregunta");
-                    string teclaAc = EtiquetasDeGuia.Tecla(MapaDeControles.EtiquetaControl(usaMando ? rutaAceptarMando : rutaAceptarTeclado));
-                    string teclaRe = EtiquetasDeGuia.Tecla(MapaDeControles.EtiquetaControl(usaMando ? rutaRechazarMando : rutaRechazarTeclado));
-                    string lblAc = TextosDelJuego.Formatear("mercado.ayuda.oferta.aceptar", teclaAc);
-                    string lblRe = TextosDelJuego.Formatear("mercado.ayuda.oferta.rechazar", teclaRe);
-                    MostrarOferta(pregunta, lblAc, lblRe, dt);
+                    AsegurarTextosOferta(usaMando);
+                    MostrarOferta(cachePreguntaOferta, cacheLblAceptar, cacheLblRechazar, dt);
                 }
             }
             else
             {
                 ofertaMostradaEnFotogramaAnterior = false;
                 if (paso.IndicacionConcretaActiva && !string.IsNullOrEmpty(contexto.ClaveIndicacion))
-                    MostrarIndicacion(FormatearIndicacion(contexto, usaMando), dt);
+                    MostrarIndicacion(ObtenerTextoIndicacion(contexto, usaMando), dt);
                 else
                     OcultarHoja();
             }
@@ -253,6 +295,46 @@ namespace PortSemblant.Comun
             if (Time.frameCount <= fotogramaInicioOferta) return;
             if (accionAceptar != null && accionAceptar.WasPerformedThisFrame()) AceptarOferta();
             else if (accionRechazar != null && accionRechazar.WasPerformedThisFrame()) RechazarOferta();
+        }
+
+        void AsegurarTextosOferta(bool mando)
+        {
+            IdiomaJuego idioma = TextosDelJuego.IdiomaActual;
+            if (cacheOfertaValida && cacheOfertaMando == mando && cacheOfertaIdioma == idioma && cacheOfertaVersion == versionTextoOControles)
+                return;
+
+            cachePreguntaOferta = TextosDelJuego.Obtener("mercado.ayuda.oferta.pregunta");
+            string teclaAc = EtiquetasDeGuia.Tecla(MapaDeControles.EtiquetaControl(mando ? rutaAceptarMando : rutaAceptarTeclado));
+            string teclaRe = EtiquetasDeGuia.Tecla(MapaDeControles.EtiquetaControl(mando ? rutaRechazarMando : rutaRechazarTeclado));
+            cacheLblAceptar = TextosDelJuego.Formatear("mercado.ayuda.oferta.aceptar", teclaAc);
+            cacheLblRechazar = TextosDelJuego.Formatear("mercado.ayuda.oferta.rechazar", teclaRe);
+            cacheOfertaMando = mando;
+            cacheOfertaIdioma = idioma;
+            cacheOfertaVersion = versionTextoOControles;
+            cacheOfertaValida = true;
+        }
+
+        string ObtenerTextoIndicacion(ContextoDeAyudaDeBarrio ctx, bool mando)
+        {
+            IdiomaJuego idioma = TextosDelJuego.IdiomaActual;
+            if (cacheIndicacionValida
+                && cacheIndicacionMando == mando
+                && cacheIndicacionIdioma == idioma
+                && cacheIndicacionVersion == versionTextoOControles
+                && string.Equals(cacheClaveIndicacion, ctx.ClaveIndicacion, StringComparison.Ordinal)
+                && string.Equals(cacheClaveZona, ctx.ClaveZona, StringComparison.Ordinal))
+            {
+                return cacheTextoIndicacion;
+            }
+
+            cacheTextoIndicacion = FormatearIndicacion(ctx, mando);
+            cacheIndicacionMando = mando;
+            cacheIndicacionIdioma = idioma;
+            cacheIndicacionVersion = versionTextoOControles;
+            cacheClaveIndicacion = ctx.ClaveIndicacion;
+            cacheClaveZona = ctx.ClaveZona;
+            cacheIndicacionValida = true;
+            return cacheTextoIndicacion;
         }
 
         static string FormatearIndicacion(ContextoDeAyudaDeBarrio ctx, bool mando)
@@ -310,21 +392,29 @@ namespace PortSemblant.Comun
             bool cambio = modoVisual != ModoVisual.Indicacion ||
                           !string.Equals(textoPrincipal.text, textoFormateado, StringComparison.Ordinal);
             modoVisual = ModoVisual.Indicacion;
+            hojaOcultaLimpia = false;
 
-            if (iconoAroOferta) iconoAroOferta.gameObject.SetActive(false);
-            if (separadorOferta) separadorOferta.gameObject.SetActive(false);
-            if (filaBotonesOferta) filaBotonesOferta.SetActive(false);
-            if (raycaster) raycaster.enabled = false;
+            if (iconoAroOferta && iconoAroOferta.gameObject.activeSelf) iconoAroOferta.gameObject.SetActive(false);
+            if (separadorOferta && separadorOferta.gameObject.activeSelf) separadorOferta.gameObject.SetActive(false);
+            if (filaBotonesOferta && filaBotonesOferta.activeSelf) filaBotonesOferta.SetActive(false);
+            if (raycaster && raycaster.enabled) raycaster.enabled = false;
+            if (cursorSolicitado && gestor && gestor.Camara)
+            {
+                gestor.Camara.SoltarCursorLibre(this);
+                cursorSolicitado = false;
+            }
             if (grupoHoja)
             {
-                grupoHoja.blocksRaycasts = false;
-                grupoHoja.interactable = false;
+                if (grupoHoja.blocksRaycasts) grupoHoja.blocksRaycasts = false;
+                if (grupoHoja.interactable) grupoHoja.interactable = false;
             }
 
-            textoPrincipal.text = textoFormateado;
+            if (cambio) textoPrincipal.text = textoFormateado;
             if (!hojaGo.activeSelf)
             {
                 visibilidad = OpcionesDelJuego.ReducirMovimiento ? 1f : 0.25f;
+                ultimaVisibilidadAplicada = -1f;
+                ultimoDesplYAplicado = float.NaN;
                 hojaGo.SetActive(true);
             }
             if (cambio) AjustarTamanoYEstilo();
@@ -339,24 +429,34 @@ namespace PortSemblant.Comun
                           !string.Equals(textoAceptar.text, lblAceptar, StringComparison.Ordinal) ||
                           !string.Equals(textoRechazar.text, lblRechazar, StringComparison.Ordinal);
             modoVisual = ModoVisual.Oferta;
+            hojaOcultaLimpia = false;
 
-            if (iconoAroOferta) iconoAroOferta.gameObject.SetActive(true);
-            if (separadorOferta) separadorOferta.gameObject.SetActive(true);
-            if (filaBotonesOferta) filaBotonesOferta.SetActive(true);
-            if (raycaster) raycaster.enabled = true;
-            if (gestor && gestor.Camara) gestor.Camara.SolicitarCursorLibre(this);
+            if (iconoAroOferta && !iconoAroOferta.gameObject.activeSelf) iconoAroOferta.gameObject.SetActive(true);
+            if (separadorOferta && !separadorOferta.gameObject.activeSelf) separadorOferta.gameObject.SetActive(true);
+            if (filaBotonesOferta && !filaBotonesOferta.activeSelf) filaBotonesOferta.SetActive(true);
+            if (raycaster && !raycaster.enabled) raycaster.enabled = true;
+            if (!cursorSolicitado && gestor && gestor.Camara)
+            {
+                gestor.Camara.SolicitarCursorLibre(this);
+                cursorSolicitado = true;
+            }
             if (grupoHoja)
             {
-                grupoHoja.blocksRaycasts = true;
-                grupoHoja.interactable = true;
+                if (!grupoHoja.blocksRaycasts) grupoHoja.blocksRaycasts = true;
+                if (!grupoHoja.interactable) grupoHoja.interactable = true;
             }
 
-            textoPrincipal.text = pregunta;
-            textoAceptar.text = lblAceptar;
-            textoRechazar.text = lblRechazar;
+            if (cambio)
+            {
+                textoPrincipal.text = pregunta;
+                textoAceptar.text = lblAceptar;
+                textoRechazar.text = lblRechazar;
+            }
             if (!hojaGo.activeSelf)
             {
                 visibilidad = OpcionesDelJuego.ReducirMovimiento ? 1f : 0.25f;
+                ultimaVisibilidadAplicada = -1f;
+                ultimoDesplYAplicado = float.NaN;
                 hojaGo.SetActive(true);
             }
             if (cambio) AjustarTamanoYEstilo();
@@ -365,10 +465,19 @@ namespace PortSemblant.Comun
 
         void OcultarHoja()
         {
+            if (hojaOcultaLimpia && modoVisual == ModoVisual.Oculto && (!hojaGo || !hojaGo.activeSelf))
+                return;
+            hojaOcultaLimpia = true;
             modoVisual = ModoVisual.Oculto;
             visibilidad = 0f;
-            if (raycaster) raycaster.enabled = false;
-            if (gestor && gestor.Camara) gestor.Camara.SoltarCursorLibre(this);
+            ultimaVisibilidadAplicada = 0f;
+            ultimoDesplYAplicado = float.NaN;
+            if (raycaster && raycaster.enabled) raycaster.enabled = false;
+            if (cursorSolicitado && gestor && gestor.Camara)
+            {
+                gestor.Camara.SoltarCursorLibre(this);
+                cursorSolicitado = false;
+            }
             if (grupoHoja)
             {
                 grupoHoja.alpha = 0f;
@@ -407,7 +516,7 @@ namespace PortSemblant.Comun
                 puntoVp = new Vector2(0.5f + dir.x * t, 0.5f + dir.y * t);
             }
 
-            Rect rectLienzo = ((RectTransform)lienzo.transform).rect;
+            Rect rectLienzo = rectTransformLienzo.rect;
             aroRespaldo.anchoredPosition = new Vector2(puntoVp.x * rectLienzo.width, puntoVp.y * rectLienzo.height);
             float pulso = OpcionesDelJuego.ReducirMovimiento ? 0f : Mathf.Sin(Time.unscaledTime * 3.0f) * 5f;
             aroRespaldo.sizeDelta = Vector2.one * ((dentro ? 76f : 58f) + pulso);
@@ -418,6 +527,9 @@ namespace PortSemblant.Comun
 
         void RefrescarEstilo()
         {
+            versionTextoOControles++;
+            cacheOfertaValida = false;
+            cacheIndicacionValida = false;
             if (!lienzo) return;
             AjustarTamanoYEstilo();
         }
@@ -438,19 +550,19 @@ namespace PortSemblant.Comun
             rectHoja.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, ancho);
 
             float altoBtn = Mathf.Round(52f * Mathf.Lerp(1f, esc, 0.65f));
-            AjustarBoton(botonAceptar, altoBtn);
-            AjustarBoton(botonRechazar, altoBtn);
+            AjustarBoton(layoutAceptar, altoBtn);
+            AjustarBoton(layoutRechazar, altoBtn);
 
             EstiloPapelTinta.RefrescarTodoEn(lienzo.transform);
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(rectHoja);
         }
 
-        static void AjustarBoton(Button btn, float alto)
+        static void AjustarBoton(LayoutElement le, float alto)
         {
-            if (!btn) return;
-            var le = btn.GetComponent<LayoutElement>();
-            if (le) { le.minHeight = alto; le.preferredHeight = alto; }
+            if (!le) return;
+            le.minHeight = alto;
+            le.preferredHeight = alto;
         }
 
         void ActualizarTransicion(float dt)
@@ -458,13 +570,24 @@ namespace PortSemblant.Comun
             if (!grupoHoja || !rectHoja) return;
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             visibilidad = reducir ? 1f : Mathf.MoveTowards(visibilidad, 1f, Mathf.Max(dt, Time.unscaledDeltaTime) * 6f);
-            grupoHoja.alpha = visibilidad;
+            if (Mathf.Abs(visibilidad - ultimaVisibilidadAplicada) > 0.001f)
+            {
+                grupoHoja.alpha = visibilidad;
+                ultimaVisibilidadAplicada = visibilidad;
+            }
             float desplY = reducir ? 0f : (1f - visibilidad) * -10f;
-            rectHoja.anchoredPosition = new Vector2(0f, 26f + desplY);
+            if (float.IsNaN(ultimoDesplYAplicado) || Mathf.Abs(desplY - ultimoDesplYAplicado) > 0.01f)
+            {
+                rectHoja.anchoredPosition = new Vector2(0f, 26f + desplY);
+                ultimoDesplYAplicado = desplY;
+            }
         }
 
         void ReconstruirAtajos()
         {
+            versionTextoOControles++;
+            cacheOfertaValida = false;
+            cacheIndicacionValida = false;
             LiberarAtajos();
             OpcionesDelJuego.AsegurarInicializado();
             MapaDeControles mapa = OpcionesDelJuego.Controles;
@@ -520,6 +643,7 @@ namespace PortSemblant.Comun
             var go = new GameObject("InterfazAyudaDeBarrio");
             go.transform.SetParent(transform, false);
             lienzo = go.AddComponent<Canvas>();
+            rectTransformLienzo = (RectTransform)lienzo.transform;
             lienzo.renderMode = RenderMode.ScreenSpaceOverlay;
             lienzo.sortingOrder = 41;
 
@@ -620,6 +744,7 @@ namespace PortSemblant.Comun
                 filaBotonesOferta.transform, "BotonAceptarLocalizarBarrio", string.Empty,
                 out textoAceptar, AceptarOferta, alto: 54f, tamanoBase: 23,
                 alineacion: TextAnchor.MiddleCenter, compacto: true);
+            layoutAceptar = botonAceptar.GetComponent<LayoutElement>();
             textoAceptar.supportRichText = true;
             textoAceptar.verticalOverflow = VerticalWrapMode.Overflow;
             lineaBaseAceptar = AnadirSubrayadoSuave(botonAceptar.transform, "TrazoBaseAceptarBarrio");
@@ -628,6 +753,7 @@ namespace PortSemblant.Comun
                 filaBotonesOferta.transform, "BotonRechazarLocalizarBarrio", string.Empty,
                 out textoRechazar, RechazarOferta, alto: 54f, tamanoBase: 23,
                 alineacion: TextAnchor.MiddleCenter, compacto: true);
+            layoutRechazar = botonRechazar.GetComponent<LayoutElement>();
             textoRechazar.supportRichText = true;
             textoRechazar.verticalOverflow = VerticalWrapMode.Overflow;
             lineaBaseRechazar = AnadirSubrayadoSuave(botonRechazar.transform, "TrazoBaseRechazarBarrio");

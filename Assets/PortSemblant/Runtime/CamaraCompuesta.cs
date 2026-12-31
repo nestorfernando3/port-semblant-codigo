@@ -45,6 +45,11 @@ namespace PortSemblant
         readonly List<Encuadre> encuadres = new();
         readonly List<SignoEncuadrable> signos = new();
         readonly HashSet<object> solicitudesCursorLibre = new();
+        int versionEncuadresCache = -1;
+        int frameUltimoSignoCercano = -1;
+        int versionSignosCache = -1;
+        Vector3 ultimaPosObjetivoSigno;
+        Transform ultimoObjetivoSigno;
 
         Camera cam;
         Encuadre encuadreActual;
@@ -704,7 +709,19 @@ namespace PortSemblant
                 }
             }
 
-            Encuadre.Recoger(encuadres);
+            if (Application.isPlaying)
+            {
+                int vEnc = Encuadre.VersionActivos;
+                if (vEnc != versionEncuadresCache || (encuadres.Count == 0 && Encuadre.Activos.Count > 0))
+                {
+                    Encuadre.Recoger(encuadres);
+                    versionEncuadresCache = vEnc;
+                }
+            }
+            else
+            {
+                Encuadre.Recoger(encuadres);
+            }
             if (encuadres.Count == 0) return;
 
             if (UsaSeguimientoCercano)
@@ -783,9 +800,10 @@ namespace PortSemblant
                 }
                 else
                 {
-                    segura = OclusionCamara.Resolver(
+                    segura = OclusionCamara.ResolverLateralORespaldo(
                         foco, deseada, objetivo, radioCamara, margenObstaculo, minDist,
-                        OclusionCamara.MascaraPorDefecto, out obstruida);
+                        OclusionCamara.MascaraPorDefecto);
+                    obstruida = true;
                     vistaLateral = true;
                 }
             }
@@ -918,7 +936,9 @@ namespace PortSemblant
             bool entraAhora = inmediato || dt <= 0f || !inicializada || !vieneDePaseo;
             if (entraAhora) posicionSinMuros = inicializada && !inmediato ? transform.position : deseada;
             vieneDePaseo = true;
-            float libre = OclusionCamara.DistanciaLibre(foco, deseada, objetivo, radioCamara) / Mathf.Max(0.01f, Vector3.Distance(foco, deseada));
+            float distDeseada = Vector3.Distance(foco, deseada);
+            float distLibreDeseada = OclusionCamara.DistanciaLibre(foco, deseada, objetivo, radioCamara);
+            float libre = distLibreDeseada / Mathf.Max(0.01f, distDeseada);
             fraccionLibre = libre < fraccionLibre || entraAhora ? libre : Mathf.MoveTowards(fraccionLibre, libre, dt * 1.6f);
             Vector3 segura = foco + (deseada - foco) * fraccionLibre;
 
@@ -955,7 +975,10 @@ namespace PortSemblant
 
             posicionSinMuros = Vector3.SmoothDamp(posicionSinMuros, deseada, ref velPosicion, suavPos, Mathf.Infinity, dt);
             Vector3 brazo = posicionSinMuros - foco;
-            float largoLibre = Mathf.Min(brazo.magnitude * fraccionLibre, OclusionCamara.DistanciaLibre(foco, posicionSinMuros, objetivo, radioCamara));
+            float distLibrePaso = (posicionSinMuros - deseada).sqrMagnitude < 1e-6f
+                ? distLibreDeseada
+                : OclusionCamara.DistanciaLibre(foco, posicionSinMuros, objetivo, radioCamara);
+            float largoLibre = Mathf.Min(brazo.magnitude * fraccionLibre, distLibrePaso);
             Vector3 posFinal = foco + brazo.normalized * largoLibre;
             if (pesoManchaCamara > 0.05f)
             {
@@ -989,9 +1012,10 @@ namespace PortSemblant
                 OclusionCamara.MascaraPorDefecto, out Vector3 segura, out bool obstruida);
             if (vistaLateral)
             {
-                segura = OclusionCamara.Resolver(
+                segura = OclusionCamara.ResolverLateralORespaldo(
                     foco, deseada, objetivo, radioCamara, margenObstaculo, minDist,
-                    OclusionCamara.MascaraPorDefecto, out obstruida);
+                    OclusionCamara.MascaraPorDefecto);
+                obstruida = true;
             }
 
             Vector3 miradaBase = posFigura + miradaRelativa;
@@ -1016,9 +1040,10 @@ namespace PortSemblant
                 OclusionCamara.MascaraPorDefecto, out Vector3 pasoSeguro, out bool obstruidaPaso);
             if (vistaLateralPaso)
             {
-                pasoSeguro = OclusionCamara.Resolver(
+                pasoSeguro = OclusionCamara.ResolverLateralORespaldo(
                     foco, siguientePos, objetivo, radioCamara, margenObstaculo, minDist,
-                    OclusionCamara.MascaraPorDefecto, out obstruidaPaso);
+                    OclusionCamara.MascaraPorDefecto);
+                obstruidaPaso = true;
             }
             if (obstruida || obstruidaPaso) velPosicion = Vector3.zero;
             transform.position = pasoSeguro;
@@ -1122,18 +1147,42 @@ namespace PortSemblant
 
         void ActualizarSignoCercano()
         {
-            signoCercano = null;
-            if (!objetivo) return;
-
-            SignoEncuadrable.Recoger(signos);
-            float menor = float.PositiveInfinity;
-            Vector3 pos = objetivo.position;
-            for (int i = 0; i < signos.Count; i++)
+            if (!objetivo)
             {
-                SignoEncuadrable s = signos[i];
-                if (!s.EstaAlAlcance(pos)) continue;
-                float d = s.DistanciaHorizontal(pos);
-                if (d < menor) { menor = d; signoCercano = s; }
+                signoCercano = null;
+                return;
+            }
+
+            Vector3 pos = objetivo.position;
+            int vSignos = SignoEncuadrable.VersionActivos;
+            if (Application.isPlaying
+                && frameUltimoSignoCercano == Time.frameCount
+                && versionSignosCache == vSignos
+                && ReferenceEquals(ultimoObjetivoSigno, objetivo)
+                && (pos - ultimaPosObjetivoSigno).sqrMagnitude < 1e-8f
+                && (!signoCercano || !signoCercano.EncuadreDesactivado))
+            {
+                return;
+            }
+
+            frameUltimoSignoCercano = Time.frameCount;
+            versionSignosCache = vSignos;
+            ultimoObjetivoSigno = objetivo;
+            ultimaPosObjetivoSigno = pos;
+            signoCercano = null;
+
+            IReadOnlyList<SignoEncuadrable> lista = SignoEncuadrable.Activos;
+            if (lista.Count == 0 && !Application.isPlaying)
+            {
+                SignoEncuadrable.Recoger(signos);
+                lista = signos;
+            }
+            float menorSq = float.PositiveInfinity;
+            for (int i = 0; i < lista.Count; i++)
+            {
+                SignoEncuadrable s = lista[i];
+                if (!s || !s.TryDistanciaHorizontalCuadradaSiAlAlcance(pos, out float dSq)) continue;
+                if (dSq < menorSq) { menorSq = dSq; signoCercano = s; }
             }
         }
 

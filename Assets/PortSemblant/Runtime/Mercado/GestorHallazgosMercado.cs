@@ -160,13 +160,15 @@ namespace PortSemblant.Mercado
             lienzo.gameObject.SetActive(true);
             if (grupo) grupo.alpha = OpcionesDelJuego.ReducirMovimiento ? 1f : 0f;
             AplicarEstiloHoja();
+            enabled = true;
         }
 
         public void OcultarMuestraInmediato()
         {
             muestraActiva = false;
             tiempoRestanteMuestra = 0f;
-            if (lienzo) lienzo.gameObject.SetActive(false);
+            if (lienzo && lienzo.gameObject.activeSelf) lienzo.gameObject.SetActive(false);
+            enabled = false;
         }
 
         public bool PinEstaVisibleEnMuro(string idHallazgo) =>

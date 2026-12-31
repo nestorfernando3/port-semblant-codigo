@@ -61,6 +61,11 @@ namespace PortSemblant
         static readonly int IdPigmentoMancha5 = Shader.PropertyToID("_PigmentoMancha5");
         static readonly int IdCantidadManchas = Shader.PropertyToID("_CantidadManchas");
 
+        public static FiguraEterea Instancia { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ReiniciarInstancia() => Instancia = null;
+
         readonly List<(string idMundo, int orden, Color color)> manchas = new();
 
         // Radio del trazo de la cabeza dentro de su cuadro, igual que en TrazoAbierto.shader.
@@ -70,6 +75,7 @@ namespace PortSemblant
         MaterialPropertyBlock bloque;
         Transform camaraActual;
         HiloDeTinta hiloCacheado;
+        bool hiloBuscado;
         bool anclaHiloPrevia;
         float giroTrazo = 1.98f;
         float espejoTrazo = 1f;
@@ -78,6 +84,17 @@ namespace PortSemblant
         float relojPostura;
         PosturaFigura postura = PosturaFigura.Quieta;
         bool posturaForzada;
+
+        // Caché de propiedades enviadas por MaterialPropertyBlock para evitar escrituras redundantes.
+        bool bloqueAguadasValido;
+        bool bloqueCabezaValido;
+        bool manchasLinealesSucias = true;
+        Color c1Lin, c2Lin, c3Lin, c4Lin, c5Lin;
+        float ultDefinicion, ultEnMovimiento, ultGiroVelo, ultCargaTinta, ultProgresoDibujo;
+        float ultFlujoHilo, ultPulsoFlujo, ultFuerzaPulso, ultCantidadMancha;
+        int ultTotalManchas;
+        Vector4 ultArr, ultPostVelo;
+        float ultCabApertura, ultCabMov, ultCabGiro, ultCabEspejo, ultCabCarga, ultCabDibujo;
 
         // Dinámica de peso: anticipación al arrancar, inercia al frenar, respiración serena y aterrizaje asentado.
         bool estabaQuieta = true;
@@ -267,6 +284,7 @@ namespace PortSemblant
         {
             pigmentoMancha = color;
             cantidadMancha = Mathf.Clamp01(intensidad);
+            manchasLinealesSucias = true;
             Aplicar();
         }
 
@@ -297,6 +315,7 @@ namespace PortSemblant
 
             pigmentoMancha = color;
             cantidadMancha = Mathf.Clamp01(intensidad);
+            manchasLinealesSucias = true;
             Aplicar();
         }
 
@@ -328,6 +347,7 @@ namespace PortSemblant
             manchas.Clear();
             pigmentoMancha = Color.clear;
             cantidadMancha = 0f;
+            manchasLinealesSucias = true;
             Aplicar();
         }
 
@@ -337,6 +357,8 @@ namespace PortSemblant
             cuerpo = c;
             aguadas = a;
             trazoCabeza = t;
+            bloqueAguadasValido = false;
+            bloqueCabezaValido = false;
         }
 
         public void PrepararCuerpoDeTinta(CuerpoDeTinta c) => cuerpoDeTinta = c;
@@ -380,9 +402,14 @@ namespace PortSemblant
 
         void OnEnable()
         {
+            Instancia = this;
             posicionPrevia = transform.position;
             anguloPrevio = transform.eulerAngles.y;
             hiloCacheado = GetComponentInChildren<HiloDeTinta>(true);
+            hiloBuscado = hiloCacheado != null;
+            bloqueAguadasValido = false;
+            bloqueCabezaValido = false;
+            manchasLinealesSucias = true;
             if (trazoCabeza && trazoCabeza.transform.localScale.x > 0.05f)
                 escalaCabezaBase = trazoCabeza.transform.localScale.x;
             // Garantiza que la malla con piel del brazo recalcule sus huesos antes de cada render (incluidas capturas),
@@ -403,6 +430,11 @@ namespace PortSemblant
             Aplicar();
         }
 
+        void OnDisable()
+        {
+            if (Instancia == this) Instancia = null;
+        }
+
         void LateUpdate() => AvanzarPostura(Mathf.Max(Time.deltaTime, 0.0001f));
 
         /// <summary>Avanza la física de tela, piernas, cintas, posturas y lógica de la tinta en un paso concreto.</summary>
@@ -421,7 +453,11 @@ namespace PortSemblant
 
             // Sincroniza automáticamente la regla 5 solo en los flancos de subida/bajada del ancla externa del hilo,
             // para no cancelar llamadas explícitas a NotificarLanzarHilo.
-            if (!hiloCacheado) hiloCacheado = GetComponentInChildren<HiloDeTinta>(true);
+            if (!hiloBuscado && !hiloCacheado)
+            {
+                hiloCacheado = GetComponentInChildren<HiloDeTinta>(true);
+                hiloBuscado = true;
+            }
             if (hiloCacheado)
             {
                 bool anclado = hiloCacheado.AnclaExterna.HasValue;
@@ -539,7 +575,7 @@ namespace PortSemblant
                 cuerpoDeTinta.Avanzar(dt);
             }
             if (hiloCacheado && !hiloCacheado.enabled) hiloCacheado.SincronizarOrigen();
-            Aplicar();
+            AplicarInterno(forzar: false);
         }
 
         void ActualizarFlujoBrazo(float dt)
@@ -794,15 +830,23 @@ namespace PortSemblant
             if (dedos) dedos.localRotation = Quaternion.Euler(-cierreDedos * 28f, 0f, 0f);
         }
 
-        public void Aplicar()
+        public void Aplicar() => AplicarInterno(forzar: true);
+
+        void AplicarInterno(bool forzar)
         {
             bloque ??= new MaterialPropertyBlock();
 
-            Color c1 = manchas.Count > 0 ? manchas[0].color : pigmentoMancha;
-            Color c2 = manchas.Count > 1 ? manchas[1].color : Color.clear;
-            Color c3 = manchas.Count > 2 ? manchas[2].color : Color.clear;
-            Color c4 = manchas.Count > 3 ? manchas[3].color : Color.clear;
-            Color c5 = manchas.Count > 4 ? manchas[4].color : Color.clear;
+            if (manchasLinealesSucias)
+            {
+                c1Lin = (manchas.Count > 0 ? manchas[0].color : pigmentoMancha).linear;
+                c2Lin = (manchas.Count > 1 ? manchas[1].color : Color.clear).linear;
+                c3Lin = (manchas.Count > 2 ? manchas[2].color : Color.clear).linear;
+                c4Lin = (manchas.Count > 3 ? manchas[3].color : Color.clear).linear;
+                c5Lin = (manchas.Count > 4 ? manchas[4].color : Color.clear).linear;
+                manchasLinealesSucias = false;
+                bloqueAguadasValido = false;
+            }
+
             int totalManchas = CantidadManchas;
             float cargaTinta = CargaDeTinta;
 
@@ -818,42 +862,94 @@ namespace PortSemblant
                 _ => Vector4.zero,
             };
 
-            if (aguadas != null)
+            if (aguadas != null && aguadas.Length > 0)
             {
-                foreach (Renderer r in aguadas)
+                bool cambioAguadas = forzar || !bloqueAguadasValido
+                    || Mathf.Abs(definicion - ultDefinicion) > 1e-5f
+                    || Mathf.Abs(enMovimiento - ultEnMovimiento) > 1e-5f
+                    || Mathf.Abs(giroMuelle - ultGiroVelo) > 1e-5f
+                    || Mathf.Abs(cargaTinta - ultCargaTinta) > 1e-5f
+                    || Mathf.Abs(progresoDibujo - ultProgresoDibujo) > 1e-5f
+                    || Mathf.Abs(flujoHilo - ultFlujoHilo) > 1e-5f
+                    || Mathf.Abs(pulsoFlujo - ultPulsoFlujo) > 1e-5f
+                    || Mathf.Abs(fuerzaPulso - ultFuerzaPulso) > 1e-5f
+                    || Mathf.Abs(cantidadMancha - ultCantidadMancha) > 1e-5f
+                    || totalManchas != ultTotalManchas
+                    || (arr - ultArr).sqrMagnitude > 1e-10f
+                    || (postVelo - ultPostVelo).sqrMagnitude > 1e-10f;
+
+                if (cambioAguadas)
                 {
-                    if (!r) continue;
-                    r.GetPropertyBlock(bloque);
-                    bloque.SetFloat(IdDefinicion, definicion);
-                    bloque.SetFloat(IdMovimiento, enMovimiento);
-                    bloque.SetVector(IdArrastre, arr);
-                    bloque.SetFloat(IdGiroVelo, giroMuelle);
-                    bloque.SetVector(IdPosturaVelo, postVelo);
-                    bloque.SetFloat(IdCargaTinta, cargaTinta);
-                    bloque.SetFloat(IdDibujo, progresoDibujo);
-                    bloque.SetFloat(IdFlujoHilo, flujoHilo);
-                    bloque.SetFloat(IdPulsoFlujo, pulsoFlujo);
-                    bloque.SetFloat(IdFuerzaPulso, fuerzaPulso);
-                    bloque.SetColor(IdPigmentoMancha, c1.linear);
-                    bloque.SetFloat(IdCantidadMancha, cantidadMancha);
-                    bloque.SetColor(IdPigmentoMancha2, c2.linear);
-                    bloque.SetColor(IdPigmentoMancha3, c3.linear);
-                    bloque.SetColor(IdPigmentoMancha4, c4.linear);
-                    bloque.SetColor(IdPigmentoMancha5, c5.linear);
-                    bloque.SetFloat(IdCantidadManchas, totalManchas);
-                    r.SetPropertyBlock(bloque);
+                    ultDefinicion = definicion;
+                    ultEnMovimiento = enMovimiento;
+                    ultGiroVelo = giroMuelle;
+                    ultCargaTinta = cargaTinta;
+                    ultProgresoDibujo = progresoDibujo;
+                    ultFlujoHilo = flujoHilo;
+                    ultPulsoFlujo = pulsoFlujo;
+                    ultFuerzaPulso = fuerzaPulso;
+                    ultCantidadMancha = cantidadMancha;
+                    ultTotalManchas = totalManchas;
+                    ultArr = arr;
+                    ultPostVelo = postVelo;
+                    bloqueAguadasValido = true;
+
+                    for (int i = 0; i < aguadas.Length; i++)
+                    {
+                        Renderer r = aguadas[i];
+                        if (!r) continue;
+                        r.GetPropertyBlock(bloque);
+                        bloque.SetFloat(IdDefinicion, definicion);
+                        bloque.SetFloat(IdMovimiento, enMovimiento);
+                        bloque.SetVector(IdArrastre, arr);
+                        bloque.SetFloat(IdGiroVelo, giroMuelle);
+                        bloque.SetVector(IdPosturaVelo, postVelo);
+                        bloque.SetFloat(IdCargaTinta, cargaTinta);
+                        bloque.SetFloat(IdDibujo, progresoDibujo);
+                        bloque.SetFloat(IdFlujoHilo, flujoHilo);
+                        bloque.SetFloat(IdPulsoFlujo, pulsoFlujo);
+                        bloque.SetFloat(IdFuerzaPulso, fuerzaPulso);
+                        bloque.SetColor(IdPigmentoMancha, c1Lin);
+                        bloque.SetFloat(IdCantidadMancha, cantidadMancha);
+                        bloque.SetColor(IdPigmentoMancha2, c2Lin);
+                        bloque.SetColor(IdPigmentoMancha3, c3Lin);
+                        bloque.SetColor(IdPigmentoMancha4, c4Lin);
+                        bloque.SetColor(IdPigmentoMancha5, c5Lin);
+                        bloque.SetFloat(IdCantidadManchas, totalManchas);
+                        r.SetPropertyBlock(bloque);
+                    }
                 }
             }
             if (trazoCabeza)
             {
-                trazoCabeza.GetPropertyBlock(bloque);
-                bloque.SetFloat(IdApertura, AperturaActual); // nunca se cierra del todo
-                bloque.SetFloat(IdMovimiento, enMovimiento);
-                bloque.SetFloat(IdGiro, giroTrazo);
-                bloque.SetFloat(IdEspejo, espejoTrazo);
-                bloque.SetFloat(IdCargaTinta, cargaTinta);
-                bloque.SetFloat(IdDibujo, progresoDibujo);
-                trazoCabeza.SetPropertyBlock(bloque);
+                float apertura = AperturaActual;
+                bool cambioCabeza = forzar || !bloqueCabezaValido
+                    || Mathf.Abs(apertura - ultCabApertura) > 1e-5f
+                    || Mathf.Abs(enMovimiento - ultCabMov) > 1e-5f
+                    || Mathf.Abs(giroTrazo - ultCabGiro) > 1e-5f
+                    || Mathf.Abs(espejoTrazo - ultCabEspejo) > 1e-5f
+                    || Mathf.Abs(cargaTinta - ultCabCarga) > 1e-5f
+                    || Mathf.Abs(progresoDibujo - ultCabDibujo) > 1e-5f;
+
+                if (cambioCabeza)
+                {
+                    ultCabApertura = apertura;
+                    ultCabMov = enMovimiento;
+                    ultCabGiro = giroTrazo;
+                    ultCabEspejo = espejoTrazo;
+                    ultCabCarga = cargaTinta;
+                    ultCabDibujo = progresoDibujo;
+                    bloqueCabezaValido = true;
+
+                    trazoCabeza.GetPropertyBlock(bloque);
+                    bloque.SetFloat(IdApertura, apertura); // nunca se cierra del todo
+                    bloque.SetFloat(IdMovimiento, enMovimiento);
+                    bloque.SetFloat(IdGiro, giroTrazo);
+                    bloque.SetFloat(IdEspejo, espejoTrazo);
+                    bloque.SetFloat(IdCargaTinta, cargaTinta);
+                    bloque.SetFloat(IdDibujo, progresoDibujo);
+                    trazoCabeza.SetPropertyBlock(bloque);
+                }
             }
         }
     }

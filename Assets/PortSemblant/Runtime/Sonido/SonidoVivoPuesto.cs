@@ -31,6 +31,11 @@ namespace PortSemblant.Sonido
         [SerializeField] bool sinPulsoRegular;
 
         public const int MaximoHistorial = 128;
+        static readonly AnimationCurve CurvaRolloff = new(
+            new Keyframe(0f, 1f),
+            new Keyframe(0.25f, 0.9f),
+            new Keyframe(0.75f, 0.25f),
+            new Keyframe(1f, 0f));
 
         readonly List<AudioSource> voces = new();
         readonly List<EventoVivo> historial = new(MaximoHistorial);
@@ -41,6 +46,7 @@ namespace PortSemblant.Sonido
         float cuentaAtras;
         int indiceVoz;
         bool clipsRetenidos;
+        bool vocesSilenciadas = true;
 
         public TipoPuestoVivo Version => version;
         public string IdPersona => !string.IsNullOrWhiteSpace(idPersona) ? idPersona : (banco ? banco.idPersona : string.Empty);
@@ -55,12 +61,16 @@ namespace PortSemblant.Sonido
             get => presencia;
             set
             {
+                float nuevo = Mathf.Clamp01(value);
+                if (Mathf.Approximately(nuevo, presencia) && (nuevo > 0.001f || (vocesSilenciadas && !clipsRetenidos)))
+                    return;
+
                 float previo = presencia;
-                presencia = Mathf.Clamp01(value);
+                presencia = nuevo;
                 if (presencia <= 0.001f)
                 {
-                    SilenciarVoces();
-                    LiberarClips();
+                    if (!vocesSilenciadas) SilenciarVoces();
+                    if (clipsRetenidos) LiberarClips();
                 }
                 else if (previo <= 0.001f)
                 {
@@ -192,9 +202,21 @@ namespace PortSemblant.Sonido
             AudioClip clip = piezas[ev.Indice];
             if (!clip) return;
 
-            AudioSource voz = ObtenerVozLibre();
             float angulo = (float)(azarEspacio.NextDouble() * Math.PI * 2.0);
             float dist = (float)(azarEspacio.NextDouble() * radioDispersion);
+
+            if (Application.isPlaying && isActiveAndEnabled)
+            {
+                FiguraEterea fig = FiguraEterea.Instancia;
+                if (fig)
+                {
+                    float radioAudible = distanciaMaxima + radioDispersion + 12f;
+                    if ((fig.transform.position - transform.position).sqrMagnitude > radioAudible * radioAudible)
+                        return;
+                }
+            }
+
+            AudioSource voz = ObtenerVozLibre();
             voz.transform.localPosition = new Vector3(Mathf.Cos(angulo) * dist, 0.35f, Mathf.Sin(angulo) * dist);
             voz.clip = clip;
             voz.pitch = ev.Altura;
@@ -203,6 +225,7 @@ namespace PortSemblant.Sonido
             {
                 MemoriaSonido.AsegurarCargado(clip);
                 voz.Play();
+                vocesSilenciadas = false;
             }
         }
 
@@ -258,11 +281,7 @@ namespace PortSemblant.Sonido
                 f.minDistance = distanciaMinima;
                 f.maxDistance = distanciaMaxima;
                 f.rolloffMode = AudioRolloffMode.Custom;
-                f.SetCustomCurve(AudioSourceCurveType.CustomRolloff, new AnimationCurve(
-                    new Keyframe(0f, 1f),
-                    new Keyframe(0.25f, 0.9f),
-                    new Keyframe(0.75f, 0.25f),
-                    new Keyframe(1f, 0f)));
+                f.SetCustomCurve(AudioSourceCurveType.CustomRolloff, CurvaRolloff);
                 voces.Add(f);
             }
         }
@@ -276,6 +295,7 @@ namespace PortSemblant.Sonido
                 if (voces[i].isPlaying) voces[i].Stop();
                 if (Application.isPlaying) voces[i].clip = null;
             }
+            vocesSilenciadas = true;
         }
     }
 }

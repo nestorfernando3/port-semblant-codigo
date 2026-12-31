@@ -38,6 +38,7 @@ namespace PortSemblant.Edicion.Mundos
         {
             PrepararModelosYMaterialesMundo4(m);
             ConstruirPersonajesMundo4.Ejecutar();
+            OptimizadorEscenas46.OptimizarPrefabsDePersonajes("Assets/PortSemblant/Personajes/Mundo4");
             var datos = ConstruirDatos();
 
             Scene escena = MaterialesBase.NuevaEscena();
@@ -145,7 +146,7 @@ namespace PortSemblant.Edicion.Mundos
             Material hierro = FabricaDeModelos.MaterialModelo("Modelo_Hierro") ?? m.Tinta;
 
             // Terraza 0 · Llegada (y = 0,0 m; x en [-10, +10], z en [16, 30]).
-            MaterialesBase.Caja("SueloLlegada", arq, 0f, YLlegada - 1.5f, 23f, 20f, 3f, 14f, m.Papel);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("SueloLlegada", arq, 0f, YLlegada - 1.5f, 23f, 20f, 3f, 14f, m.Papel));
             MaterialesBase.Caja("MureteLlegadaOeste", arq, -9.8f, 0.55f, 23f, 0.45f, 1.1f, 14f, piedra);
             MaterialesBase.Caja("MureteLlegadaEste", arq, 9.8f, 0.55f, 23f, 0.45f, 1.1f, 14f, piedra);
             MaterialesBase.Limite("LimiteLlegadaSur", arq, 0f, 16.4f, 20.4f, 0.4f);
@@ -165,8 +166,8 @@ namespace PortSemblant.Edicion.Mundos
             ColocarTramoEscalinata(arq, "Escalinata_1", new Vector3(0f, YLlegada, 32.4f), m);
 
             // Terraza 1 · Terraza del Banco / Umbral (y = 1,5 m; x en [-10, +18], z en [34,8, 52,0]).
-            MaterialesBase.Caja("SueloTerrazaBanco", arq, 4f, YTerrazaBanco - 1.5f, 43.4f, 28f, 3f, 17.2f, m.Papel);
-            MaterialesBase.Caja("MuroContencionBanco", arq, 4f, 0.75f, 34.7f, 28f, 1.5f, 0.35f, piedra, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("SueloTerrazaBanco", arq, 4f, YTerrazaBanco - 1.5f, 43.4f, 28f, 3f, 17.2f, m.Papel));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("MuroContencionBanco", arq, 4f, 0.75f, 34.7f, 28f, 1.5f, 0.35f, piedra, false));
             MaterialesBase.Caja("MureteBancoEste", arq, 17.8f, YTerrazaBanco + 0.55f, 43.4f, 0.45f, 1.1f, 17.2f, piedra);
             MaterialesBase.Caja("MureteBancoOeste", arq, -9.8f, YTerrazaBanco + 0.55f, 43.4f, 0.45f, 1.1f, 17.2f, piedra);
             LimiteElevado(arq, "LimiteBancoOeste", -9.6f, YTerrazaBanco, 43.4f, 0.4f, 17.4f);
@@ -180,14 +181,14 @@ namespace PortSemblant.Edicion.Mundos
 
             // Escalinata 2 (dos tramos en x = -4,0: z = 52,0..56,8 y z = 60,4..65,2 con descansillo en y = 3,0).
             ColocarTramoEscalinata(arq, "Escalinata_2A", new Vector3(-4.0f, YTerrazaBanco, 54.4f), m);
-            MaterialesBase.Caja("Descansillo_2", arq, -4.0f, 3.0f - 1.5f, 58.6f, 8.6f, 3f, 3.8f, piedraClara);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Descansillo_2", arq, -4.0f, 3.0f - 1.5f, 58.6f, 8.6f, 3f, 3.8f, piedraClara));
             LimiteElevado(arq, "LimiteDesc2Oeste", -7.2f, 3.0f, 58.6f, 0.4f, 4.0f);
             LimiteElevado(arq, "LimiteDesc2Este", -0.8f, 3.0f, 58.6f, 0.4f, 4.0f);
             ColocarTramoEscalinata(arq, "Escalinata_2B", new Vector3(-4.0f, 3.0f, 62.8f), m);
 
             // Terraza 2 · Terraza de la Grúa y Cartel Estatua (y = 4,5 m; x en [-20, +14], z en [65,2, 84,0]).
-            MaterialesBase.Caja("SueloTerrazaGrua", arq, -3.0f, YTerrazaGrua - 1.5f, 74.6f, 34f, 3f, 18.8f, m.Papel);
-            MaterialesBase.Caja("MuroContencionGrua", arq, -3.0f, 3.0f, 65.1f, 34f, 3.0f, 0.35f, piedra, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("SueloTerrazaGrua", arq, -3.0f, YTerrazaGrua - 1.5f, 74.6f, 34f, 3f, 18.8f, m.Papel));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("MuroContencionGrua", arq, -3.0f, 3.0f, 65.1f, 34f, 3.0f, 0.35f, piedra, false));
             MaterialesBase.Caja("MureteGruaEste", arq, 13.8f, YTerrazaGrua + 1.35f, 74.6f, 0.45f, 2.7f, 18.8f, piedraClara);
             MaterialesBase.Caja("CornisaGruaEste", arq, 13.8f, YTerrazaGrua + 2.76f, 74.6f, 0.56f, 0.14f, 19.0f, hierro, false);
             InstanciarPrefabMundo4("Balcon_Barandilla", arq, new Vector3(-19.6f, YTerrazaGrua, 69.0f), 90f, "BarandillaCantilA");
@@ -201,14 +202,14 @@ namespace PortSemblant.Edicion.Mundos
 
             // Escalinata 3 (dos tramos en x = 2,0: z = 84,0..88,8 y z = 92,4..97,2 con descansillo en y = 6,0).
             ColocarTramoEscalinata(arq, "Escalinata_3A", new Vector3(2.0f, YTerrazaGrua, 86.4f), m);
-            MaterialesBase.Caja("Descansillo_3", arq, 2.0f, 6.0f - 1.5f, 90.6f, 8.6f, 3f, 3.8f, piedraClara);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Descansillo_3", arq, 2.0f, 6.0f - 1.5f, 90.6f, 8.6f, 3f, 3.8f, piedraClara));
             LimiteElevado(arq, "LimiteDesc3Oeste", -1.2f, 6.0f, 90.6f, 0.4f, 4.0f);
             LimiteElevado(arq, "LimiteDesc3Este", 5.2f, 6.0f, 90.6f, 0.4f, 4.0f);
             ColocarTramoEscalinata(arq, "Escalinata_3B", new Vector3(2.0f, 6.0f, 94.8f), m);
 
             // Terraza 3 · Plaza en Terrazas, Biblioteca de Hierro, Quiosco, Signo Clave y Relectura (y = 7,5 m).
-            MaterialesBase.Caja("SueloPlazaAlta", arq, 4.0f, YPlazaAlta - 1.5f, 110.6f, 60f, 3f, 26.8f, m.Papel);
-            MaterialesBase.Caja("MuroContencionPlaza", arq, 4.0f, 6.0f, 97.1f, 60f, 3.0f, 0.35f, piedra, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("SueloPlazaAlta", arq, 4.0f, YPlazaAlta - 1.5f, 110.6f, 60f, 3f, 26.8f, m.Papel));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("MuroContencionPlaza", arq, 4.0f, 6.0f, 97.1f, 60f, 3.0f, 0.35f, piedra, false));
             MaterialesBase.Caja("GradaPlazaA", arq, 9.5f, YPlazaAlta + 0.14f, 102.2f, 9.4f, 0.28f, 1.35f, piedraClara, false);
             MaterialesBase.Caja("GradaPlazaB", arq, 9.5f, YPlazaAlta + 0.28f, 100.8f, 9.4f, 0.56f, 1.15f, piedra, false);
             InstanciarPrefabMundo4("Balcon_Barandilla", arq, new Vector3(33.4f, YPlazaAlta, 104.0f), 90f, "BarandillaEsteA");
@@ -223,14 +224,14 @@ namespace PortSemblant.Edicion.Mundos
 
             // Escalinata 4 · Subida ceremonial hacia la Oficina vacía de Le Catalogue (x = 10,0; z = 124,0..137,2; y = 7,5..10,5).
             ColocarTramoEscalinata(arq, "Escalinata_4A", new Vector3(10.0f, YPlazaAlta, 126.4f), m);
-            MaterialesBase.Caja("Descansillo_4", arq, 10.0f, 9.0f - 1.5f, 130.6f, 8.6f, 3f, 3.8f, piedraClara);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Descansillo_4", arq, 10.0f, 9.0f - 1.5f, 130.6f, 8.6f, 3f, 3.8f, piedraClara));
             LimiteElevado(arq, "LimiteDesc4Oeste", 6.8f, 9.0f, 130.6f, 0.4f, 4.0f);
             LimiteElevado(arq, "LimiteDesc4Este", 13.2f, 9.0f, 130.6f, 0.4f, 4.0f);
             ColocarTramoEscalinata(arq, "Escalinata_4B", new Vector3(10.0f, 9.0f, 134.8f), m);
 
             // Terraza 4 · Cumbre: Oficina vacía de Le Catalogue y Balcón sobre la ciudad tendida (y = 10,5 m).
-            MaterialesBase.Caja("SueloCumbre", arq, 22.0f, YCumbre - 1.5f, 146.6f, 60f, 3f, 18.8f, m.Papel);
-            MaterialesBase.Caja("MuroContencionCumbre", arq, 22.0f, 9.0f, 137.1f, 60f, 3.0f, 0.35f, piedra, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("SueloCumbre", arq, 22.0f, YCumbre - 1.5f, 146.6f, 60f, 3f, 18.8f, m.Papel));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("MuroContencionCumbre", arq, 22.0f, 9.0f, 137.1f, 60f, 3.0f, 0.35f, piedra, false));
             LimiteElevado(arq, "LimiteCumbreOeste", -6.5f, YCumbre, 146.6f, 0.4f, 19.0f);
             LimiteElevado(arq, "LimiteCumbreNorte", 22.0f, YCumbre, 155.1f, 60.0f, 0.4f);
             LimiteElevado(arq, "LimiteCumbreSurIzq", -0.5f, YCumbre, 137.4f, 15.0f, 0.4f);
@@ -259,14 +260,17 @@ namespace PortSemblant.Edicion.Mundos
 
             // Basamentos de piedra de contención bajo las fachadas exteriores que asoman sobre el agua y el cantil,
             // para que ningún edificio sobresalga flotando en cámara libre ni en el encuadre de llegada.
-            MaterialesBase.Caja("CimientoFachadaLlegadaOeste", ciudad, -13.2f, -1.5f, 22.8f, 6.8f, 3.0f, 10.6f, piedra, false);
-            MaterialesBase.Caja("CimientoFachadaLlegadaEste", ciudad, 13.2f, -1.5f, 22.8f, 6.8f, 3.0f, 10.6f, piedra, false);
-            MaterialesBase.Caja("CimientoFachadaTerraza1Oeste", ciudad, -13.4f, YTerrazaBanco - 2.25f, 43.3f, 6.8f, 4.5f, 17.8f, piedra, false);
-            MaterialesBase.Caja("CimientoFachadaEscalinata2Oeste", ciudad, -12.6f, 3.0f - 3.0f, 58.6f, 6.8f, 6.0f, 10.2f, piedra, false);
-            MaterialesBase.Caja("CimientoFachadaEscalinata2Este", ciudad, 6.0f, 3.0f - 1.5f, 58.6f, 6.8f, 3.0f, 10.2f, piedra, false);
-            MaterialesBase.Caja("CimientoFachadaTerraza2Este", ciudad, 17.6f, YTerrazaGrua - 2.25f, 74.55f, 6.8f, 4.5f, 17.4f, piedra, false);
-            MaterialesBase.Caja("CimientoFachadaEscalinata3Oeste", ciudad, -7.6f, 6.0f - 1.5f, 90.6f, 6.8f, 3.0f, 10.2f, piedra, false);
-            MaterialesBase.Caja("CimientoFachadaEscalinata3Este", ciudad, 12.2f, 6.0f - 1.5f, 90.6f, 6.8f, 3.0f, 10.2f, piedra, false);
+            // Se mantienen separados por terraza para que sus AABB nunca crucen terrazas intermedias (p. ej. la grúa).
+            Transform cimientos = MaterialesBase.Contenedor("CimientosFachadas", ciudad);
+            MaterialesBase.Caja("CimientoFachadaLlegadaOeste", cimientos, -13.2f, -1.5f, 22.8f, 6.8f, 3.0f, 10.6f, piedra, false);
+            MaterialesBase.Caja("CimientoFachadaLlegadaEste", cimientos, 13.2f, -1.5f, 22.8f, 6.8f, 3.0f, 10.6f, piedra, false);
+            MaterialesBase.Caja("CimientoFachadaTerraza1Oeste", cimientos, -13.4f, YTerrazaBanco - 2.25f, 43.3f, 6.8f, 4.5f, 17.8f, piedra, false);
+            MaterialesBase.Caja("CimientoFachadaEscalinata2Oeste", cimientos, -12.6f, 3.0f - 3.0f, 58.6f, 6.8f, 6.0f, 10.2f, piedra, false);
+            MaterialesBase.Caja("CimientoFachadaEscalinata2Este", cimientos, 6.0f, 3.0f - 1.5f, 58.6f, 6.8f, 3.0f, 10.2f, piedra, false);
+            MaterialesBase.Caja("CimientoFachadaTerraza2Este", cimientos, 17.6f, YTerrazaGrua - 2.25f, 74.55f, 6.8f, 4.5f, 17.4f, piedra, false);
+            MaterialesBase.Caja("CimientoFachadaEscalinata3Oeste", cimientos, -7.6f, 6.0f - 1.5f, 90.6f, 6.8f, 3.0f, 10.2f, piedra, false);
+            MaterialesBase.Caja("CimientoFachadaEscalinata3Este", cimientos, 12.2f, 6.0f - 1.5f, 90.6f, 6.8f, 3.0f, 10.2f, piedra, false);
+            OptimizadorEscenas46.ApagarSombraEn(cimientos);
 
             // Detrás del Umbral del Banco (x = 16,8) para que el muro del banco se integre en una calle viva con balcones arriba.
             InstanciarPrefabMundo4("Fachada_Ciudad_Alta", ciudad, new Vector3(16.8f, YTerrazaBanco, 43.5f), -90f, "FachadaDetrasUmbral", conColision: false);

@@ -235,6 +235,11 @@ namespace PortSemblant.Mundos
             if (copiaInicialCasa) copiaInicialCasa.position = PosicionCopiaCasa;
         }
 
+        readonly List<Material> materialesRespaldoCreados = new();
+        readonly bool[] arcosPulsoPosicionados = new bool[4];
+        bool patioResueltoAplicado;
+        bool marcoPoseAsentado;
+
         void OnDestroy()
         {
             TextosDelJuego.AlCambiarIdioma -= AplicarIdiomaALaminas;
@@ -244,6 +249,9 @@ namespace PortSemblant.Mundos
                 if (copia) Destroy(copia);
             copiasLaminaIdioma.Clear();
             if (matLineaDinamica) Destroy(matLineaDinamica);
+            for (int i = 0; i < materialesRespaldoCreados.Count; i++)
+                if (materialesRespaldoCreados[i]) Destroy(materialesRespaldoCreados[i]);
+            materialesRespaldoCreados.Clear();
         }
 
         public void LimpiarCoreografias()
@@ -394,20 +402,27 @@ namespace PortSemblant.Mundos
         void ActualizarVisualPatio(LogicaJuegoBarrioViejo logica, bool reducir, float dt)
         {
             bool resuelto = logica.Estado.umbralResuelto;
-            if (placaA) placaA.gameObject.SetActive(!resuelto);
-            if (placaB) placaB.gameObject.SetActive(!resuelto);
+            if (resuelto && patioResueltoAplicado && pulsoBarreraPatio <= 0f)
+                return;
+
+            if (placaA && placaA.gameObject.activeSelf != !resuelto) placaA.gameObject.SetActive(!resuelto);
+            if (placaB && placaB.gameObject.activeSelf != !resuelto) placaB.gameObject.SetActive(!resuelto);
 
             if (pulsoBarreraPatio > 0f)
                 pulsoBarreraPatio = Mathf.Max(0f, pulsoBarreraPatio - dt * 1.4f);
 
             if (nucleoPlacaA)
             {
-                nucleoPlacaA.sharedMaterial = logica.EcoSosteniendoPlacaA
+                Material matA = logica.EcoSosteniendoPlacaA
                     ? matLuzFiesta
                     : (logica.PlacaAMarcadaPorFigura ? matPapel : matClaro);
+                if (nucleoPlacaA.sharedMaterial != matA) nucleoPlacaA.sharedMaterial = matA;
             }
             if (nucleoPlacaB)
-                nucleoPlacaB.sharedMaterial = logica.EcoSosteniendoPlacaA ? matLuzFiesta : matImpresoMostaza;
+            {
+                Material matB = logica.EcoSosteniendoPlacaA ? matLuzFiesta : matImpresoMostaza;
+                if (nucleoPlacaB.sharedMaterial != matB) nucleoPlacaB.sharedMaterial = matB;
+            }
 
             if (barreraPostalB)
             {
@@ -420,7 +435,7 @@ namespace PortSemblant.Mundos
             if (lineaPatio)
             {
                 bool mostrarLinea = !resuelto && (logica.PlacaAMarcadaPorFigura || logica.EcoSosteniendoPlacaA);
-                lineaPatio.enabled = mostrarLinea;
+                if (lineaPatio.enabled != mostrarLinea) lineaPatio.enabled = mostrarLinea;
                 if (mostrarLinea)
                 {
                     lineaPatio.widthMultiplier = logica.EcoSosteniendoPlacaA ? 0.14f : 0.075f;
@@ -433,6 +448,7 @@ namespace PortSemblant.Mundos
                     }
                 }
             }
+            patioResueltoAplicado = resuelto && pulsoBarreraPatio <= 0f;
         }
 
         void ActualizarVisualCopias(LogicaJuegoBarrioViejo logica, bool reducir)
@@ -442,7 +458,8 @@ namespace PortSemblant.Mundos
             {
                 if (!copiasCarnaval[i]) continue;
                 bool vis = i < nCarn;
-                copiasCarnaval[i].gameObject.SetActive(vis);
+                if (copiasCarnaval[i].gameObject.activeSelf != vis)
+                    copiasCarnaval[i].gameObject.SetActive(vis);
                 if (vis && !reducir)
                 {
                     float s = Mathf.Sin(Time.time * 2.2f + i * 1.1f) * 2.5f;
@@ -455,7 +472,8 @@ namespace PortSemblant.Mundos
             {
                 if (!copiasTaller[i]) continue;
                 bool vis = i < nTall;
-                copiasTaller[i].gameObject.SetActive(vis);
+                if (copiasTaller[i].gameObject.activeSelf != vis)
+                    copiasTaller[i].gameObject.SetActive(vis);
                 if (vis && !reducir)
                 {
                     float s = Mathf.Sin(Time.time * 2.4f + i * 1.3f) * 2.5f;
@@ -467,10 +485,15 @@ namespace PortSemblant.Mundos
         void ActualizarVisualMarcoPose(LogicaJuegoBarrioViejo logica, bool reducir, float dt)
         {
             if (!marcoPoseTaller) return;
-            marcoPoseTaller.gameObject.SetActive(!logica.Estado.tallerResuelto);
-            if (logica.Estado.tallerResuelto) return;
+            bool vis = !logica.Estado.tallerResuelto;
+            if (marcoPoseTaller.gameObject.activeSelf != vis)
+                marcoPoseTaller.gameObject.SetActive(vis);
+            if (!vis) { marcoPoseAsentado = false; return; }
 
             float objetivoInc = logica.Estado.poseTallerChocada ? 16f : 0f;
+            if (marcoPoseAsentado && Mathf.Abs(inclinacionMarcoPose - objetivoInc) < 0.001f && relojTemblorChoque <= 0f)
+                return;
+
             inclinacionMarcoPose = reducir
                 ? objetivoInc
                 : Mathf.MoveTowards(inclinacionMarcoPose, objetivoInc, dt * 65f);
@@ -479,6 +502,7 @@ namespace PortSemblant.Mundos
 
             Vector3 e = marcoPoseTaller.localEulerAngles;
             marcoPoseTaller.localRotation = Quaternion.Euler(inclinacionMarcoPose, e.y, temblor);
+            marcoPoseAsentado = Mathf.Abs(inclinacionMarcoPose - objetivoInc) < 0.001f && relojTemblorChoque <= 0f;
         }
 
         void ActualizarVisualCarnaval(LogicaJuegoBarrioViejo logica, int pulsoActual, bool enCompas, bool reducir, float dt)
@@ -490,22 +514,25 @@ namespace PortSemblant.Mundos
             for (int i = 0; i < discosPulso.Length; i++)
             {
                 if (!discosPulso[i]) continue;
-                discosPulso[i].gameObject.SetActive(visible);
-                if (!visible) continue;
+                if (discosPulso[i].gameObject.activeSelf != visible)
+                    discosPulso[i].gameObject.SetActive(visible);
+                if (!visible)
+                {
+                    if (arcosPulsoFigura[i] && arcosPulsoFigura[i].enabled)
+                        arcosPulsoFigura[i].enabled = false;
+                    continue;
+                }
 
                 bool marcado = (logica.MascaraPulsosCompasActual & (1 << i)) != 0;
                 bool activo = enCompas && pulsoActual == i;
 
                 if (rendPulso[i])
                 {
-                    if (relojRespuestaCarnaval > 0f && ultimoCompasCopiado)
-                        rendPulso[i].sharedMaterial = matImpresoCarmin;
-                    else if (marcado)
-                        rendPulso[i].sharedMaterial = matTinta;
-                    else if (activo)
-                        rendPulso[i].sharedMaterial = matLuzFiesta;
-                    else
-                        rendPulso[i].sharedMaterial = matPapel;
+                    Material matObj = (relojRespuestaCarnaval > 0f && ultimoCompasCopiado)
+                        ? matImpresoCarmin
+                        : (marcado ? matTinta : (activo ? matLuzFiesta : matPapel));
+                    if (rendPulso[i].sharedMaterial != matObj)
+                        rendPulso[i].sharedMaterial = matObj;
                 }
 
                 float esc = activo ? (reducir ? 1.18f : 1.14f + Mathf.Sin(Time.time * 10f) * 0.06f) : (marcado ? 1.08f : 0.96f);
@@ -514,9 +541,11 @@ namespace PortSemblant.Mundos
                 LineRenderer arco = arcosPulsoFigura[i];
                 if (arco)
                 {
-                    arco.enabled = visible && marcado;
-                    if (marcado)
+                    bool mostrarArco = visible && marcado;
+                    if (arco.enabled != mostrarArco) arco.enabled = mostrarArco;
+                    if (mostrarArco && !arcosPulsoPosicionados[i])
                     {
+                        arcosPulsoPosicionados[i] = true;
                         Vector3 basePos = PosicionesPulsosCarnaval[i];
                         for (int k = 0; k < 7; k++)
                         {
@@ -538,7 +567,7 @@ namespace PortSemblant.Mundos
                 bool mostrarArco = !logica.Estado.carnavalResuelto && relojRespuestaCarnaval > 0f && !ultimoCompasCopiado
                     && (resp == RespuestaAutonomaCarnaval.CompletarASuManera || resp == RespuestaAutonomaCarnaval.SeguirDeOtroModo)
                     && compsCarnaval[v];
-                lr.enabled = mostrarArco;
+                if (lr.enabled != mostrarArco) lr.enabled = mostrarArco;
                 if (!mostrarArco) continue;
 
                 Vector3 origen = compsCarnaval[v].transform.position + Vector3.up * 1.15f;
@@ -562,15 +591,18 @@ namespace PortSemblant.Mundos
 
             bool mostrarCopia = (!logica.Estado.copiaCasaDespejada && !logica.Estado.casaResuelta)
                 || relojCopiaAbsorcionCasa > 0f;
-            if (copiaInicialCasa) copiaInicialCasa.gameObject.SetActive(mostrarCopia);
+            if (copiaInicialCasa && copiaInicialCasa.gameObject.activeSelf != mostrarCopia)
+                copiaInicialCasa.gameObject.SetActive(mostrarCopia);
 
             bool esperando = logica.LineaSueltaEsperandoEnCasa;
-            if (marcaOesteCasa) marcaOesteCasa.gameObject.SetActive(esperando);
-            if (marcaEsteCasa) marcaEsteCasa.gameObject.SetActive(esperando);
+            if (marcaOesteCasa && marcaOesteCasa.gameObject.activeSelf != esperando)
+                marcaOesteCasa.gameObject.SetActive(esperando);
+            if (marcaEsteCasa && marcaEsteCasa.gameObject.activeSelf != esperando)
+                marcaEsteCasa.gameObject.SetActive(esperando);
 
             if (lineaAbiertaCasa)
             {
-                lineaAbiertaCasa.enabled = esperando;
+                if (lineaAbiertaCasa.enabled != esperando) lineaAbiertaCasa.enabled = esperando;
                 if (esperando)
                 {
                     float onda = reducir ? 0f : 1f;
@@ -909,23 +941,28 @@ namespace PortSemblant.Mundos
             }
         }
 
-        static Material CrearMatGris(Shader s, float valor, int pigmento)
+        Material CrearMatGris(Shader s, float valor, int pigmento)
         {
             var m = new Material(s) { hideFlags = HideFlags.DontSave };
             m.SetFloat("_Valor", valor);
             m.SetFloat("_Pigmento", pigmento);
+            materialesRespaldoCreados.Add(m);
             return m;
         }
 
-        static Material CrearMatImpreso(Shader s, Color c)
+        Material CrearMatImpreso(Shader s, Color c)
         {
             var m = new Material(s) { hideFlags = HideFlags.DontSave };
             m.SetColor("_Color", c);
+            materialesRespaldoCreados.Add(m);
             return m;
         }
 
         void LimpiarConstruido()
         {
+            patioResueltoAplicado = false;
+            marcoPoseAsentado = false;
+            Array.Clear(arcosPulsoPosicionados, 0, arcosPulsoPosicionados.Length);
             carasLaminaDinamicas.Clear();
             if (raizVisual)
             {

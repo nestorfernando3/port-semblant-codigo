@@ -28,35 +28,7 @@ namespace PortSemblant.Edicion
         [MenuItem("Port-Semblant/4. Configurar importación de sonido")]
         public static void ConfigurarImportacion()
         {
-            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { Carpeta.TrimEnd('/') });
-            int actualizados = 0;
-            foreach (string guid in guids)
-            {
-                string ruta = AssetDatabase.GUIDToAssetPath(guid);
-                var imp = AssetImporter.GetAtPath(ruta) as AudioImporter;
-                if (!imp) continue;
-
-                // PCM sin compresión con pérdida evita artefactos de marco en cortes exactos de bucle.
-                var ajustes = imp.defaultSampleSettings;
-                bool cambia = !imp.forceToMono
-                    || imp.loadInBackground
-                    || ajustes.loadType != AudioClipLoadType.DecompressOnLoad
-                    || ajustes.compressionFormat != AudioCompressionFormat.PCM
-                    || ajustes.sampleRateSetting != AudioSampleRateSetting.PreserveSampleRate
-                    || !ajustes.preloadAudioData;
-
-                if (!cambia) continue;
-                imp.forceToMono = true;
-                imp.loadInBackground = false;
-                ajustes.loadType = AudioClipLoadType.DecompressOnLoad;
-                ajustes.compressionFormat = AudioCompressionFormat.PCM;
-                ajustes.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
-                ajustes.preloadAudioData = true;
-                imp.defaultSampleSettings = ajustes;
-                imp.SaveAndReimport();
-                actualizados++;
-            }
-            Debug.Log($"[Port-Semblant] Importación de sonido revisada ({guids.Length} clips, {actualizados} actualizados).");
+            ImportadorDePeso43.ReimportarAudio();
         }
 
         /// <summary>

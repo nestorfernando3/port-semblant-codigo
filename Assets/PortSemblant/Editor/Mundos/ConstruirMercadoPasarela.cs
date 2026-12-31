@@ -443,10 +443,7 @@ namespace PortSemblant.Edicion.Mundos
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
             {
                 if (r is SkinnedMeshRenderer smr)
-                {
-                    smr.updateWhenOffscreen = true;
-                    smr.forceMatrixRecalculationPerRender = true;
-                }
+                    OptimizadorEscenas46.OptimizarSkinnedPersonaje(smr);
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 Material[] prev = r.sharedMaterials;
                 var map = new Material[prev.Length];

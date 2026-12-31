@@ -1163,12 +1163,25 @@ namespace PortSemblant.Continuidad
             return raiz.TransformPoint(posCaderaFinal + (rotCadera * cesta.PuntoNudoLocal));
         }
 
-        Transform[] TodosLosHuesosTocados() => new[]
+        readonly Transform[] huesosTocadosBuffer = new Transform[13];
+
+        Transform[] TodosLosHuesosTocados()
         {
-            hCadera, hColumna, hPecho, hCuello, hCabeza,
-            hHombroD, hBrazoD, hAntebrazoD, hManoD,
-            hHombroI, hBrazoI, hAntebrazoI, hManoI,
-        };
+            huesosTocadosBuffer[0] = hCadera;
+            huesosTocadosBuffer[1] = hColumna;
+            huesosTocadosBuffer[2] = hPecho;
+            huesosTocadosBuffer[3] = hCuello;
+            huesosTocadosBuffer[4] = hCabeza;
+            huesosTocadosBuffer[5] = hHombroD;
+            huesosTocadosBuffer[6] = hBrazoD;
+            huesosTocadosBuffer[7] = hAntebrazoD;
+            huesosTocadosBuffer[8] = hManoD;
+            huesosTocadosBuffer[9] = hHombroI;
+            huesosTocadosBuffer[10] = hBrazoI;
+            huesosTocadosBuffer[11] = hAntebrazoI;
+            huesosTocadosBuffer[12] = hManoI;
+            return huesosTocadosBuffer;
+        }
 
         void GuardarUltimoAplicado()
         {
@@ -1303,19 +1316,19 @@ namespace PortSemblant.Continuidad
             {
                 float mejorTheta = theta;
                 float mejorPeorAng = float.PositiveInfinity;
-                float[] candidatas = { theta, theta - 360f, theta + 360f };
                 Quaternion antActual = antebrazo.localRotation;
-                for (int c = 0; c < candidatas.Length; c++)
+                for (int c = 0; c < 3; c++)
                 {
-                    if (Mathf.Abs(candidatas[c]) > 210f) continue;
-                    Quaternion qP = Quaternion.AngleAxis(candidatas[c] * 0.55f, ejeAntebrazo);
+                    float cand = c == 0 ? theta : (c == 1 ? theta - 360f : theta + 360f);
+                    if (Mathf.Abs(cand) > 210f) continue;
+                    Quaternion qP = Quaternion.AngleAxis(cand * 0.55f, ejeAntebrazo);
                     float angAnt = Quaternion.Angle(origAntLoc, antActual * qP);
                     float angMano = Quaternion.Angle(origManoLoc, Quaternion.Inverse(qP) * qMano);
                     float peor = Mathf.Max(angAnt, angMano);
                     if (peor < mejorPeorAng)
                     {
                         mejorPeorAng = peor;
-                        mejorTheta = candidatas[c];
+                        mejorTheta = cand;
                     }
                 }
                 theta = mejorTheta;

@@ -57,6 +57,9 @@ namespace PortSemblant.Mundo2
             public MaterialPropertyBlock Bloque;
             public Vector3 EscalaBase;
             public GameObject GotaRefresco;
+            public bool BloqueAplicado;
+            public float UltimaVis = -1f;
+            public bool UltimoContraste;
         }
 
         sealed class NodoDestino
@@ -65,6 +68,7 @@ namespace PortSemblant.Mundo2
             public GameObject Raiz;
             public Transform ParteAnimada;
             public float TiempoSacudida;
+            public bool SacudidaPendienteLimpiar;
         }
 
         sealed class NodoFuente
@@ -91,6 +95,34 @@ namespace PortSemblant.Mundo2
         static Texture2D texHojaCultiva;
         static Texture2D texHojaCarga;
         static Texture2D texHojaSelloFalso;
+        static bool ganchoSalidaTexturasRegistrado;
+
+        static void AsegurarGanchoSalidaTexturas()
+        {
+            if (ganchoSalidaTexturasRegistrado) return;
+            ganchoSalidaTexturasRegistrado = true;
+            Application.quitting += LiberarTexturasEstaticas;
+        }
+
+        public static void LiberarTexturasEstaticas()
+        {
+            DestruirTexturaEstatica(ref texHuellaHumanaIzq);
+            DestruirTexturaEstatica(ref texHuellaHumanaDer);
+            DestruirTexturaEstatica(ref texHuellaSiluetaImpresa);
+            DestruirTexturaEstatica(ref texCharcoMancha);
+            DestruirTexturaEstatica(ref texSombraGrua);
+            DestruirTexturaEstatica(ref texHojaCultiva);
+            DestruirTexturaEstatica(ref texHojaCarga);
+            DestruirTexturaEstatica(ref texHojaSelloFalso);
+        }
+
+        static void DestruirTexturaEstatica(ref Texture2D tex)
+        {
+            if (!tex) return;
+            if (Application.isPlaying) Destroy(tex);
+            else DestroyImmediate(tex);
+            tex = null;
+        }
 
         readonly List<NodoFuente> nodosFuente = new();
         readonly List<NodoHuella> nodosHuella = new();
@@ -105,9 +137,8 @@ namespace PortSemblant.Mundo2
         Material matCharco;
         Material matGrisallaOscura;
         Material matGrisallaMadera;
-        Material matImpresoCarmin;
-        Material matImpresoMostaza;
-        Material matImpresoCrema;
+        Material matHojaDestinoCultiva;
+        Material matHojaDestinoCarga;
         Material matSombraGrua;
 
         // Velo de tinte sobre el hilo de tinta al beber una mancha.
@@ -117,6 +148,15 @@ namespace PortSemblant.Mundo2
         MeshRenderer rendererGotaPunta;
         Material matGotaPunta;
         Vector3[] bufferPuntosLinea = new Vector3[32];
+        readonly Gradient gradienteVelo = new();
+        readonly GradientColorKey[] coloresVelo = new GradientColorKey[2];
+        readonly GradientAlphaKey[] alfasVelo = new GradientAlphaKey[3];
+        HiloDeTinta hiloLineaCache;
+        LineRenderer lrBaseCache;
+        Camera camaraCometaCache;
+        string ultimoIdDibujoCometa;
+        int ultimaPersonaColgadaEstado = -1;
+        bool obstaculosCongeladosReducido;
 
         // Hoja de dibujo llevada como cometa en Acto 3 (combinar con el Mercado) y colgada sobre el saco.
         Transform hojaCometa;
@@ -244,6 +284,7 @@ namespace PortSemblant.Mundo2
             nodosObstaculo.Clear();
             CantidadHuellasVisibles = 0;
             cometaInicializada = false;
+            obstaculosCongeladosReducido = false;
 
             if (raizDinamica)
             {
@@ -391,7 +432,7 @@ namespace PortSemblant.Mundo2
                 hoja.transform.SetParent(atril, false);
                 hoja.transform.localPosition = new Vector3(0f, 1.24f, -0.08f);
                 hoja.transform.localScale = new Vector3(0.86f, 0.64f, 1f);
-                var matHoja = CrearMaterialUnlit(rama.TipoRastro == TipoRastroAlmacenes.CafeCarga ? texHojaCarga : texHojaCultiva);
+                var matHoja = rama.TipoRastro == TipoRastroAlmacenes.CafeCarga ? matHojaDestinoCarga : matHojaDestinoCultiva;
                 hoja.GetComponent<MeshRenderer>().sharedMaterial = matHoja;
                 hoja.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
                 animada = hoja.transform;
@@ -521,6 +562,9 @@ namespace PortSemblant.Mundo2
         void ActualizarHuellas(LogicaJuegoAlmacenes logica, bool altoContraste)
         {
             LogicaSecadoYSeguimiento seg = logica.Seguimiento;
+            if (!seg.EstaMojada && CantidadHuellasVisibles == 0)
+                return;
+
             int visibles = 0;
 
             for (int i = 0; i < nodosHuella.Count; i++)
@@ -534,18 +578,31 @@ namespace PortSemblant.Mundo2
                 if (!activa) continue;
 
                 visibles++;
-                Color baseCol = DatosRastroAlmacenes.ColorDeRastro(nh.Rama.TipoRastro);
-                if (altoContraste)
-                    baseCol = Color.Lerp(baseCol, new Color(0.05f, 0.05f, 0.07f, 1f), 0.35f);
+                if (!nh.BloqueAplicado ||
+                    nh.UltimoContraste != altoContraste ||
+                    Mathf.Abs(vis - nh.UltimaVis) > 0.004f)
+                {
+                    nh.BloqueAplicado = true;
+                    nh.UltimaVis = vis;
+                    nh.UltimoContraste = altoContraste;
 
-                // Regla estricta: exactamente la misma opacidad y brillo para huellas humanas e impresas.
-                Color finalCol = new(baseCol.r, baseCol.g, baseCol.b, Mathf.Clamp01(vis * 0.96f));
-                nh.Bloque.SetColor(IdColor, finalCol);
-                nh.Bloque.SetColor(IdBaseColor, finalCol);
-                nh.Renderer.SetPropertyBlock(nh.Bloque);
+                    Color baseCol = DatosRastroAlmacenes.ColorDeRastro(nh.Rama.TipoRastro);
+                    if (altoContraste)
+                        baseCol = Color.Lerp(baseCol, new Color(0.05f, 0.05f, 0.07f, 1f), 0.35f);
+
+                    // Regla estricta: exactamente la misma opacidad y brillo para huellas humanas e impresas.
+                    Color finalCol = new(baseCol.r, baseCol.g, baseCol.b, Mathf.Clamp01(vis * 0.96f));
+                    nh.Bloque.SetColor(IdColor, finalCol);
+                    nh.Bloque.SetColor(IdBaseColor, finalCol);
+                    nh.Renderer.SetPropertyBlock(nh.Bloque);
+                }
 
                 if (nh.GotaRefresco)
-                    nh.GotaRefresco.SetActive(vis > 0.2f);
+                {
+                    bool mostrarGota = vis > 0.2f;
+                    if (nh.GotaRefresco.activeSelf != mostrarGota)
+                        nh.GotaRefresco.SetActive(mostrarGota);
+                }
             }
 
             CantidadHuellasVisibles = visibles;
@@ -577,6 +634,7 @@ namespace PortSemblant.Mundo2
 
                 if (nd.TiempoSacudida > 0f)
                 {
+                    nd.SacudidaPendienteLimpiar = true;
                     nd.TiempoSacudida = Mathf.Max(0f, nd.TiempoSacudida - dt);
                     if (!reducir)
                     {
@@ -588,8 +646,9 @@ namespace PortSemblant.Mundo2
                         nd.ParteAnimada.localPosition = new Vector3(0f, 0.76f, 0f);
                     }
                 }
-                else if (nd.Rama.Origen == OrigenHuella.SiluetaImpresa)
+                else if (nd.SacudidaPendienteLimpiar && nd.Rama.Origen == OrigenHuella.SiluetaImpresa)
                 {
+                    nd.SacudidaPendienteLimpiar = false;
                     nd.ParteAnimada.localPosition = new Vector3(0f, 0.84f, 0f);
                 }
             }
@@ -597,6 +656,16 @@ namespace PortSemblant.Mundo2
 
         void ActualizarObstaculos(LogicaJuegoAlmacenes logica, bool reducir)
         {
+            if (reducir)
+            {
+                if (obstaculosCongeladosReducido) return;
+                obstaculosCongeladosReducido = true;
+            }
+            else
+            {
+                obstaculosCongeladosReducido = false;
+            }
+
             float t = logica.TiempoJuego;
             for (int i = 0; i < nodosObstaculo.Count; i++)
             {
@@ -620,42 +689,51 @@ namespace PortSemblant.Mundo2
             if (!veloLinea) return;
             if (!logica.Seguimiento.EstaMojada || !hilo)
             {
-                veloLinea.enabled = false;
-                if (gotaPunta) gotaPunta.gameObject.SetActive(false);
+                if (veloLinea.enabled) veloLinea.enabled = false;
+                if (gotaPunta && gotaPunta.gameObject.activeSelf) gotaPunta.gameObject.SetActive(false);
                 return;
             }
 
-            LineRenderer lrBase = hilo.GetComponent<LineRenderer>();
-            if (!lrBase || lrBase.positionCount < 2)
+            if (hiloLineaCache != hilo || !lrBaseCache)
             {
-                veloLinea.enabled = false;
+                hiloLineaCache = hilo;
+                lrBaseCache = hilo.GetComponent<LineRenderer>();
+            }
+            if (!lrBaseCache || lrBaseCache.positionCount < 2)
+            {
+                if (veloLinea.enabled) veloLinea.enabled = false;
                 return;
             }
 
-            int n = lrBase.positionCount;
+            int n = lrBaseCache.positionCount;
             if (bufferPuntosLinea.Length < n) bufferPuntosLinea = new Vector3[n];
-            lrBase.GetPositions(bufferPuntosLinea);
+            lrBaseCache.GetPositions(bufferPuntosLinea);
 
             float hum = logica.Seguimiento.HumedadNormalizada;
             Color col = DatosRastroAlmacenes.ColorDeRastro(logica.Seguimiento.RastroActivo);
             Color cBase = new(col.r, col.g, col.b, 0.55f * hum);
             Color cPunta = new(Mathf.Clamp01(col.r * 1.25f), Mathf.Clamp01(col.g * 1.25f), Mathf.Clamp01(col.b * 1.25f), Mathf.Clamp01(hum + 0.15f));
 
-            var grad = new Gradient();
-            grad.SetKeys(
-                new[] { new GradientColorKey(cBase, 0f), new GradientColorKey(cPunta, 1f) },
-                new[] { new GradientAlphaKey(cBase.a, 0f), new GradientAlphaKey(cPunta.a, 0.9f), new GradientAlphaKey(cPunta.a * 0.85f, 1f) });
+            coloresVelo[0] = new GradientColorKey(cBase, 0f);
+            coloresVelo[1] = new GradientColorKey(cPunta, 1f);
+            alfasVelo[0] = new GradientAlphaKey(cBase.a, 0f);
+            alfasVelo[1] = new GradientAlphaKey(cPunta.a, 0.9f);
+            alfasVelo[2] = new GradientAlphaKey(cPunta.a * 0.85f, 1f);
+            gradienteVelo.SetKeys(coloresVelo, alfasVelo);
 
-            veloLinea.colorGradient = grad;
+            veloLinea.colorGradient = gradienteVelo;
             veloLinea.positionCount = n;
             for (int i = 0; i < n; i++)
-                veloLinea.SetPosition(i, bufferPuntosLinea[i] + Vector3.up * 0.036f);
-            veloLinea.enabled = true;
+                bufferPuntosLinea[i].y += 0.036f;
+            veloLinea.SetPositions(bufferPuntosLinea);
+            if (!veloLinea.enabled) veloLinea.enabled = true;
 
             if (gotaPunta && matGotaPunta)
             {
-                gotaPunta.gameObject.SetActive(true);
-                gotaPunta.position = bufferPuntosLinea[n - 1] + Vector3.up * 0.025f;
+                if (!gotaPunta.gameObject.activeSelf) gotaPunta.gameObject.SetActive(true);
+                Vector3 punta = bufferPuntosLinea[n - 1];
+                punta.y -= 0.011f;
+                gotaPunta.position = punta;
                 gotaPunta.localScale = Vector3.one * Mathf.Lerp(0.07f, 0.135f, hum);
                 matGotaPunta.color = cPunta;
             }
@@ -676,8 +754,12 @@ namespace PortSemblant.Mundo2
 
                 if (lleva)
                 {
-                    matHojaCometa.mainTexture = TexturaParaDibujo(logica.IdDibujoLlevado);
-                    matHojaCometa.color = Color.white;
+                    if (!string.Equals(ultimoIdDibujoCometa, logica.IdDibujoLlevado, StringComparison.Ordinal))
+                    {
+                        ultimoIdDibujoCometa = logica.IdDibujoLlevado;
+                        matHojaCometa.mainTexture = TexturaParaDibujo(ultimoIdDibujoCometa);
+                        matHojaCometa.color = Color.white;
+                    }
 
                     // Cometa baja a la espalda de la figura (nunca tapa la cabeza de círculo abierto).
                     Vector3 objetivo = hilo
@@ -696,10 +778,11 @@ namespace PortSemblant.Mundo2
                     }
 
                     hojaCometa.position = posCometaActual;
-                    Camera cam = Camera.main;
-                    if (cam)
+                    if (!camaraCometaCache || !camaraCometaCache.isActiveAndEnabled)
+                        camaraCometaCache = Camera.main;
+                    if (camaraCometaCache)
                     {
-                        Vector3 haciaCam = cam.transform.position - hojaCometa.position;
+                        Vector3 haciaCam = camaraCometaCache.transform.position - hojaCometa.position;
                         haciaCam.y = 0f;
                         if (haciaCam.sqrMagnitude > 0.01f)
                             hojaCometa.rotation = Quaternion.LookRotation(-haciaCam.normalized, Vector3.up);
@@ -718,9 +801,13 @@ namespace PortSemblant.Mundo2
                     hojaColgadaSaco.gameObject.SetActive(colgada);
                 if (colgada)
                 {
-                    bool esCarga = string.Equals(logica.Estado.idPersonaCafeElegida, DatosRastroAlmacenes.IdPersonaCarga, StringComparison.Ordinal);
-                    matHojaColgada.mainTexture = esCarga ? texHojaCarga : texHojaCultiva;
-                    matHojaColgada.color = Color.white;
+                    int estadoPersona = string.Equals(logica.Estado.idPersonaCafeElegida, DatosRastroAlmacenes.IdPersonaCarga, StringComparison.Ordinal) ? 1 : 0;
+                    if (ultimaPersonaColgadaEstado != estadoPersona)
+                    {
+                        ultimaPersonaColgadaEstado = estadoPersona;
+                        matHojaColgada.mainTexture = estadoPersona == 1 ? texHojaCarga : texHojaCultiva;
+                        matHojaColgada.color = Color.white;
+                    }
                 }
             }
         }
@@ -734,6 +821,7 @@ namespace PortSemblant.Mundo2
 
         void AsegurarMaterialesYTexturas()
         {
+            AsegurarGanchoSalidaTexturas();
             if (texHuellaHumanaIzq == null) texHuellaHumanaIzq = CrearTexturaHuellaHumana(esIzquierdo: true);
             if (texHuellaHumanaDer == null) texHuellaHumanaDer = CrearTexturaHuellaHumana(esIzquierdo: false);
             if (texHuellaSiluetaImpresa == null) texHuellaSiluetaImpresa = CrearTexturaHuellaSilueta();
@@ -755,9 +843,8 @@ namespace PortSemblant.Mundo2
 
             if (!matGrisallaOscura) matGrisallaOscura = CrearMaterialGrisalla(0.28f, 2);
             if (!matGrisallaMadera) matGrisallaMadera = CrearMaterialGrisalla(0.62f, 1);
-            if (!matImpresoCarmin) matImpresoCarmin = CrearMaterialImpreso(PaletaImpresa.Carmin);
-            if (!matImpresoMostaza) matImpresoMostaza = CrearMaterialImpreso(PaletaImpresa.Mostaza);
-            if (!matImpresoCrema) matImpresoCrema = CrearMaterialImpreso(PaletaImpresa.Crema);
+            if (!matHojaDestinoCultiva) matHojaDestinoCultiva = CrearMaterialUnlit(texHojaCultiva);
+            if (!matHojaDestinoCarga) matHojaDestinoCarga = CrearMaterialUnlit(texHojaCarga);
         }
 
         Material CrearMaterialUnlit(Texture2D tex, int cola = 3025)

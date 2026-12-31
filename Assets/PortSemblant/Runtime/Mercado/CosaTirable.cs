@@ -379,13 +379,20 @@ namespace PortSemblant.Mercado
         {
             if (!preparada) return;
 
-            if (sorpresa && sorpresa.Activa)
+            bool sorpresaActiva = sorpresa && sorpresa.Activa;
+            if (!sorpresaActiva && !gaviotaEnVuelo && !tieneParticulasActivas &&
+                !resaltada && cederEnfoque <= 0.001f && !necesitaRestaurarEnfoque &&
+                relojRespuesta <= 0f && tiempoTapaAnim >= 1f)
+                return;
+
+            if (sorpresaActiva)
                 sorpresa.Actualizar(dt);
 
             if (gaviotaEnVuelo)
                 ActualizarVueloGaviota(dt);
 
-            ActualizarParticulas(dt);
+            if (tieneParticulasActivas)
+                ActualizarParticulas(dt);
 
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             float objetivoCeder = (resaltada && HabilitadaParaTirar && !gaviotaEnVuelo) ? 1f : 0f;
@@ -566,7 +573,7 @@ namespace PortSemblant.Mercado
             Transform anim = PiezaAnimada;
             if (!anim) return;
             int hijos = anim.childCount;
-            if (hijos == conteoHijosToldoObservado && sombrasToldo.Length > 0) return;
+            if (hijos == conteoHijosToldoObservado) return;
             conteoHijosToldoObservado = hijos;
 
             var lista = new List<Transform>(4);
@@ -701,6 +708,7 @@ namespace PortSemblant.Mercado
                 particulas[i].Vida = 0f;
                 particulas[i].Duracion = esPluma ? 1.15f : 0.78f;
             }
+            tieneParticulasActivas = true;
         }
 
         void AsegurarParticulas()
@@ -742,10 +750,17 @@ namespace PortSemblant.Mercado
             }
         }
 
+        bool tieneParticulasActivas;
+
         void ActualizarParticulas(float dt)
         {
-            if (particulas.Length == 0) return;
+            if (particulas.Length == 0)
+            {
+                tieneParticulasActivas = false;
+                return;
+            }
             float grav = familia == FamiliaTirable.Gaviota ? -2.4f : -9.8f;
+            bool algunaActiva = false;
 
             for (int i = 0; i < particulas.Length; i++)
             {
@@ -757,6 +772,7 @@ namespace PortSemblant.Mercado
                     particulas[i].T.gameObject.SetActive(false);
                     continue;
                 }
+                algunaActiva = true;
                 particulas[i].Vel.y += grav * dt;
                 if (familia == FamiliaTirable.Gaviota)
                     particulas[i].Vel.x += Mathf.Sin(particulas[i].Vida * 9f + i) * 0.6f * dt;
@@ -774,6 +790,7 @@ namespace PortSemblant.Mercado
                     ? new Vector3(s * 1.8f, s * 0.35f, s * 0.7f)
                     : Vector3.one * s;
             }
+            tieneParticulasActivas = algunaActiva;
         }
 
         static float SmoothConSobreimpulso(float t)

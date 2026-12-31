@@ -18,9 +18,15 @@ namespace PortSemblant.Personajes
         {
             float deriva = Mathf.PerlinNoise(semilla * 1.73f, tiempo * 0.21f) * 2f - 1f;
             float micro = Mathf.PerlinNoise(semilla * 3.11f + 19.4f, tiempo * 0.58f) * 2f - 1f;
+            float t = tiempo + semilla * 3.7f;
+
+            if (rol == RolPersonaje.TranseunteParaguas)
+                return TranseunteParaguas(t, deriva, micro, intensidadPaso);
+            if (rol == RolPersonaje.TranseunteMochila)
+                return TranseunteMochila(t, deriva, micro, intensidadPaso);
+
             float pulsoPausa = Mathf.PerlinNoise(semilla * 5.37f + 7.1f, tiempo * 0.16f);
             float actividad = Mathf.SmoothStep(0.24f, 0.68f, pulsoPausa);
-            float t = tiempo + semilla * 3.7f;
 
             return rol switch
             {
@@ -28,8 +34,6 @@ namespace PortSemblant.Personajes
                 RolPersonaje.TraeVivo => TraeVivo(t, deriva, micro, actividad),
                 RolPersonaje.FriePescado => FriePescado(t, deriva, micro, actividad),
                 RolPersonaje.VendeHielo => VendeHielo(t, deriva, micro, actividad),
-                RolPersonaje.TranseunteParaguas => TranseunteParaguas(t, deriva, micro, intensidadPaso),
-                RolPersonaje.TranseunteMochila => TranseunteMochila(t, deriva, micro, intensidadPaso),
                 _ => default,
             };
         }
@@ -90,7 +94,8 @@ namespace PortSemblant.Personajes
         /// </summary>
         static PoseArticulada TraeVivo(float t, float deriva, float micro, float act)
         {
-            float tiron = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(t * 1.15f + deriva * 1.6f), 2.0f) * act;
+            float baseTiron = 0.5f + 0.5f * Mathf.Sin(t * 1.15f + deriva * 1.6f);
+            float tiron = baseTiron * baseTiron * act;
             float sacudida = Mathf.Sin(t * 2.4f * Raiz5) * (1f - act) * 0.45f + micro * 0.6f;
 
             return new PoseArticulada
@@ -220,8 +225,9 @@ namespace PortSemblant.Personajes
         /// </summary>
         static PoseArticulada TranseunteParaguas(float t, float deriva, float micro, float paso)
         {
-            float ciclo = Mathf.Sin(t * 3.1f) * paso;
-            float doble = Mathf.Abs(Mathf.Sin(t * 3.1f)) * paso;
+            float s = Mathf.Sin(t * 3.1f);
+            float ciclo = s * paso;
+            float doble = Mathf.Abs(s) * paso;
             float reposoPaso = (1f - paso) * 0.50f;
 
             return new PoseArticulada
@@ -267,8 +273,9 @@ namespace PortSemblant.Personajes
         /// </summary>
         static PoseArticulada TranseunteMochila(float t, float deriva, float micro, float paso)
         {
-            float ciclo = Mathf.Sin(t * 3.8f) * paso;
-            float doble = Mathf.Abs(Mathf.Sin(t * 3.8f)) * paso;
+            float s = Mathf.Sin(t * 3.8f);
+            float ciclo = s * paso;
+            float doble = Mathf.Abs(s) * paso;
             float baseZancada = 0.70f * (1f - paso);
 
             return new PoseArticulada

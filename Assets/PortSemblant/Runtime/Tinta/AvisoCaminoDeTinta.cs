@@ -10,6 +10,7 @@ namespace PortSemblant
     public sealed class AvisoCaminoDeTinta : MonoBehaviour
     {
         Canvas lienzo;
+        RectTransform rectTransformLienzo;
         RectTransform tarjeta;
         UnityEngine.UI.Image hoja;
         UnityEngine.UI.Text etiqueta;
@@ -18,6 +19,8 @@ namespace PortSemblant
 
         bool usaMando;
         bool visible;
+        bool tienePosAnclada;
+        Vector2 ultimaPosAnclada;
 
         bool textoCacheValido;
         bool cacheUsaMando;
@@ -68,10 +71,10 @@ namespace PortSemblant
 
         public void Ocultar()
         {
+            if (!visible && (!lienzo || !lienzo.gameObject.activeSelf)) return;
             visible = false;
-            textoCacheValido = false;
-            tamanoHojaSucio = true;
-            if (lienzo) lienzo.gameObject.SetActive(false);
+            tienePosAnclada = false;
+            if (lienzo && lienzo.gameObject.activeSelf) lienzo.gameObject.SetActive(false);
         }
 
         public void MostrarEn(Vector3 posicionMundo, Camera cam)
@@ -100,7 +103,7 @@ namespace PortSemblant
                 tamanoHojaSucio = false;
             }
 
-            Rect rectLienzo = ((RectTransform)lienzo.transform).rect;
+            Rect rectLienzo = rectTransformLienzo.rect;
             float mitadW = tarjeta.sizeDelta.x * 0.5f + 22f;
             float mitadH = tarjeta.sizeDelta.y * 0.5f + 22f;
             float minX = Mathf.Min(mitadW, rectLienzo.width * 0.5f);
@@ -109,10 +112,16 @@ namespace PortSemblant
             float maxY = Mathf.Max(minY, rectLienzo.height - mitadH);
             float x = Mathf.Clamp(vp.x * rectLienzo.width, minX, maxX);
             float y = Mathf.Clamp(vp.y * rectLienzo.height, minY, maxY);
-            tarjeta.anchoredPosition = new Vector2(x, y);
+            Vector2 nuevaPos = new(x, y);
+            if (!tienePosAnclada || (nuevaPos - ultimaPosAnclada).sqrMagnitude > 0.01f)
+            {
+                tarjeta.anchoredPosition = nuevaPos;
+                ultimaPosAnclada = nuevaPos;
+                tienePosAnclada = true;
+            }
 
             visible = true;
-            grupo.alpha = 1f;
+            if (grupo.alpha != 1f) grupo.alpha = 1f;
         }
 
         void ActualizarTextoYEstiloSiCambio()
@@ -179,6 +188,7 @@ namespace PortSemblant
             var go = new GameObject("AvisoCaminoDeTinta");
             go.transform.SetParent(transform, false);
             lienzo = go.AddComponent<Canvas>();
+            rectTransformLienzo = (RectTransform)lienzo.transform;
             lienzo.renderMode = RenderMode.ScreenSpaceOverlay;
             lienzo.sortingOrder = 40;
             var scaler = go.AddComponent<UnityEngine.UI.CanvasScaler>();

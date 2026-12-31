@@ -175,11 +175,16 @@ namespace PortSemblant.Juego
             if (indicePorRenderer.Count == 0 && copias is { Length: > 0 })
                 ReconstruirIndice();
 
+            float op = Mathf.Clamp01(opacidad);
             if (indicePorRenderer.TryGetValue(r, out CopiaImpresaDeOficina copia))
             {
+                if (copia.doblezSobrescrito &&
+                    Mathf.Abs(copia.opacidadActual - op) < 0.001f &&
+                    (copia.doblezActual - doblez).sqrMagnitude < 1e-6f)
+                    return;
                 copia.doblezActual = doblez;
                 copia.doblezSobrescrito = true;
-                copia.opacidadActual = Mathf.Clamp01(opacidad);
+                copia.opacidadActual = op;
                 AplicarPropiedadesACopia(copia);
             }
             else
@@ -187,7 +192,7 @@ namespace PortSemblant.Juego
                 bloquePropiedades ??= new MaterialPropertyBlock();
                 r.GetPropertyBlock(bloquePropiedades);
                 bloquePropiedades.SetVector(IdDoblez, doblez);
-                bloquePropiedades.SetFloat(IdOpacidad, Mathf.Clamp01(opacidad));
+                bloquePropiedades.SetFloat(IdOpacidad, op);
                 r.SetPropertyBlock(bloquePropiedades);
             }
         }

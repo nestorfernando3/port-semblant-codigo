@@ -39,20 +39,22 @@ struct Frente
 
 float4 LeerDatoSeco(int idx, int campo)
 {
-    float2 uv = float2((float(campo) + 0.5) * 0.2, (float(idx) + 0.5) * _PSDatosTam.y);
-    return SAMPLE_TEXTURE2D_LOD(_PSDatosSecos, sampler_PSDatosSecos, uv, 0);
+    return LOAD_TEXTURE2D(_PSDatosSecos, int2(campo, idx));
 }
 
 int4 LeerCeldaSeca(int cx2, int cz)
 {
-    float2 uv = float2((float(cx2) + 0.5) * (_PSMapaTam.w * 0.5), (float(cz) + 0.5) * _PSMapaTam.w);
-    return (int4)round(SAMPLE_TEXTURE2D_LOD(_PSMapaSeco, sampler_PSDatosSecos, uv, 0) * 255.0);
+    return (int4)round(LOAD_TEXTURE2D(_PSMapaSeco, int2(cx2, cz)) * 255.0);
 }
 
 float3 ColorPaleta(int idZona, int pigmento)
 {
-    if (idZona < PS_MAX_ZONAS) return _PSPaleta[idZona * 4 + pigmento].rgb;
-    return LeerDatoSeco(idZona - PS_MAX_ZONAS, 1 + pigmento).rgb;
+    float3 c;
+    if (idZona < PS_MAX_ZONAS)
+        c = _PSPaleta[idZona * 4 + pigmento].rgb;
+    else
+        c = LeerDatoSeco(idZona - PS_MAX_ZONAS, 1 + pigmento).rgb;
+    return c;
 }
 
 // Proyección plana anclada al mundo para trazos de pincel plano (acrílico) sin costura en muros curvos.
@@ -85,32 +87,32 @@ float BordePincelPlano(float3 ws, float3 n, float3 origen, float cerda, bool den
     return max(paso1, paso2) + cerda * (denso ? 0.32 : 0.48);
 }
 
-void AcumularZona(int idZona, float4 z, int tec, float humedad, float3 ws, float3 n,
-                  float deforma, float chorro, float4 a, float4 b, inout Frente f)
+void AcumularZonaConDist(int idZona, float4 z, float rawD, int tec, float humedad, float3 ws, float3 n,
+                         float deforma, float chorro, float4 a, float4 b, inout Frente f)
 {
     if (z.w <= 0.0) return;
     float d;
     if (tec == 0)
     {
         // Acuarela del mundo 1: cálculo intacto al píxel.
-        d = z.w - distance(ws, z.xyz) + deforma * saturate(z.w * 0.6);
+        d = rawD + deforma * saturate(z.w * 0.6);
         d += chorro * 0.9 * saturate((z.y - ws.y) * 0.8);
     }
     else if (tec == 1)
     {
-        d = z.w - distance(ws, z.xyz) + deforma * 1.12 * saturate(z.w * 0.6);
+        d = rawD + deforma * 1.12 * saturate(z.w * 0.6);
         d += chorro * 1.45 * saturate((z.y - ws.y) * 0.85);
     }
     else if (tec == 2 || tec == 3)
     {
         float bp = BordePincelPlano(ws, n, z.xyz, b.g, tec == 3);
-        d = z.w - distance(ws, z.xyz) + bp * saturate(z.w * 0.55);
+        d = rawD + bp * saturate(z.w * 0.55);
     }
     else
     {
         // Óleo: borde de pinceladas anchas sin serrucho fino ni escurrido de agua.
         float deformaOleo = a.g * 1.55 + a.r * 0.90;
-        d = z.w - distance(ws, z.xyz) + deformaOleo * saturate(z.w * 0.6);
+        d = rawD + deformaOleo * saturate(z.w * 0.6);
     }
 
     if (d > f.dentro)
@@ -124,26 +126,63 @@ void AcumularZona(int idZona, float4 z, int tec, float humedad, float3 ws, float
     }
 }
 
-void ProbarIndiceSeco(int codigo, float3 ws, inout float cerca)
+void AcumularZona(int idZona, float4 z, int tec, float humedad, float3 ws, float3 n,
+                  float deforma, float chorro, float4 a, float4 b, inout Frente f)
 {
-    if (codigo <= 0) return;
-    float4 z = LeerDatoSeco(codigo - 1, 0);
-    cerca = max(cerca, z.w - distance(ws, z.xyz));
+    if (z.w <= 0.0) return;
+    AcumularZonaConDist(idZona, z, z.w - distance(ws, z.xyz), tec, humedad, ws, n, deforma, chorro, a, b, f);
 }
 
-void EvaluarIndiceSeco(int codigo, float3 ws, float3 n, float deforma, float chorro, float4 a, float4 b, inout Frente f)
+void RegistrarCandidato(int idZona, float rawD, int tec, float hum, float umbralCerca,
+                        inout float cerca, inout float bestRawD, inout float secondRawD,
+                        inout int bestId, inout int bestTec, inout float bestHum,
+                        inout int mascaraTec)
+{
+    cerca = max(cerca, rawD);
+    if (rawD > bestRawD)
+    {
+        secondRawD = bestRawD;
+        bestRawD = rawD;
+        bestId = idZona;
+        bestTec = tec;
+        bestHum = hum;
+    }
+    else if (rawD > secondRawD)
+    {
+        secondRawD = rawD;
+    }
+    if (rawD >= umbralCerca)
+        mascaraTec |= (1 << tec);
+}
+
+void ProbarIndiceSeco(int codigo, float3 ws, float umbralCerca,
+                      inout float cerca, inout float bestRawD, inout float secondRawD,
+                      inout int bestId, inout int bestTec, inout float bestHum,
+                      inout int mascaraTec)
 {
     if (codigo <= 0) return;
     int idx = codigo - 1;
     float4 z = LeerDatoSeco(idx, 0);
-    // Descarta rápido zonas cuya esfera está lejos antes de leer el campo de técnica.
-    if (z.w - distance(ws, z.xyz) < -3.6) return;
-    int tec = (int)round(LeerDatoSeco(idx, 1).a);
-    AcumularZona(PS_MAX_ZONAS + idx, z, tec, 0.0, ws, n, deforma, chorro, a, b, f);
+    float rawD = z.w - distance(ws, z.xyz);
+    int tec = (rawD >= umbralCerca && _PSTieneOtrasTecnicas > 0.5) ? (int)round(LeerDatoSeco(idx, 1).a) : 0;
+    RegistrarCandidato(PS_MAX_ZONAS + idx, rawD, tec, 0.0, umbralCerca,
+                       cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
+}
+
+void EvaluarIndiceSeco(int codigo, float3 ws, float3 n, float umbralCerca,
+                       float deforma, float chorro, float4 a, float4 b, inout Frente f)
+{
+    if (codigo <= 0) return;
+    int idx = codigo - 1;
+    float4 z = LeerDatoSeco(idx, 0);
+    float rawD = z.w - distance(ws, z.xyz);
+    if (rawD < umbralCerca) return;
+    int tec = _PSTieneOtrasTecnicas > 0.5 ? (int)round(LeerDatoSeco(idx, 1).a) : 0;
+    AcumularZonaConDist(PS_MAX_ZONAS + idx, z, rawD, tec, 0.0, ws, n, deforma, chorro, a, b, f);
 }
 
 // El borde depende solo de la posición en el mundo: todas las superficies y pasadas ven la misma mancha.
-Frente BuscarFrente(float3 ws, float3 n, float3 dx, float3 dy)
+Frente BuscarFrenteConPesos(float3 ws, float3 n, float3 w, float3 dx, float3 dy)
 {
     Frente f;
     f.zona = -1; f.dentro = -100.0; f.humedad = 0.0; f.tecnica = 0; f.chorro = 0.0;
@@ -153,13 +192,39 @@ Frente BuscarFrente(float3 ws, float3 n, float3 dx, float3 dy)
     int totalSecas = (int)_PSZonasSecas;
     if (total <= 0 && totalSecas <= 0) return f;
 
+    float umbralCerca = _PSTieneOtrasTecnicas > 0.5 ? -3.6 : -3.0;
     float cerca = -100.0;
-    for (int i = 0; i < total; i++) cerca = max(cerca, _PSZona[i].w - distance(ws, _PSZona[i].xyz));
+    float bestRawD = -100.0, secondRawD = -100.0;
+    int bestId = -1, bestTec = 0, mascaraTec = 0;
+    float bestHum = 0.0;
+
+    float rawAct[PS_MAX_ZONAS];
+    int tecAct[PS_MAX_ZONAS];
+    for (int i = 0; i < total; i++)
+    {
+        float4 z = _PSZona[i];
+        int tec = (int)round(_PSZonaEstado[i].y);
+        tecAct[i] = tec;
+        if (z.w > 0.0)
+        {
+            float rawD = z.w - distance(ws, z.xyz);
+            rawAct[i] = rawD;
+            RegistrarCandidato(i, rawD, tec, _PSZonaEstado[i].x, umbralCerca,
+                               cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
+        }
+        else
+        {
+            rawAct[i] = -100.0;
+        }
+    }
 
     bool enMapaSeco = false;
     bool desbordeSeco = _PSMapaTam.z >= 0.5;
     int4 c0 = int4(0, 0, 0, 0), c1 = int4(0, 0, 0, 0);
-    float4 zSeca0 = 0;
+    float4 zSeca0 = 0, zSeca1 = 0;
+    float rawSeca0 = -100.0, rawSeca1 = -100.0;
+    int tecSeca0 = 0, tecSeca1 = 0;
+
     if (totalSecas > 0)
     {
         float2 uvMapa = (ws.xz - _PSMapaRect.xy) * _PSMapaRect.zw;
@@ -173,20 +238,29 @@ Frente BuscarFrente(float3 ws, float3 n, float3 dx, float3 dy)
                 c0 = LeerCeldaSeca(ix * 2, iz);
                 if (c0.x > 0)
                 {
-                    zSeca0 = LeerDatoSeco(c0.x - 1, 0);
-                    cerca = max(cerca, zSeca0.w - distance(ws, zSeca0.xyz));
+                    int idx0 = c0.x - 1;
+                    zSeca0 = LeerDatoSeco(idx0, 0);
+                    rawSeca0 = zSeca0.w - distance(ws, zSeca0.xyz);
+                    tecSeca0 = (rawSeca0 >= umbralCerca && _PSTieneOtrasTecnicas > 0.5) ? (int)round(LeerDatoSeco(idx0, 1).a) : 0;
+                    RegistrarCandidato(PS_MAX_ZONAS + idx0, rawSeca0, tecSeca0, 0.0, umbralCerca,
+                                       cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
                     if (c0.y > 0)
                     {
-                        ProbarIndiceSeco(c0.y, ws, cerca);
-                        ProbarIndiceSeco(c0.z, ws, cerca);
-                        ProbarIndiceSeco(c0.w, ws, cerca);
+                        int idx1 = c0.y - 1;
+                        zSeca1 = LeerDatoSeco(idx1, 0);
+                        rawSeca1 = zSeca1.w - distance(ws, zSeca1.xyz);
+                        tecSeca1 = (rawSeca1 >= umbralCerca && _PSTieneOtrasTecnicas > 0.5) ? (int)round(LeerDatoSeco(idx1, 1).a) : 0;
+                        RegistrarCandidato(PS_MAX_ZONAS + idx1, rawSeca1, tecSeca1, 0.0, umbralCerca,
+                                           cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
+                        ProbarIndiceSeco(c0.z, ws, umbralCerca, cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
+                        ProbarIndiceSeco(c0.w, ws, umbralCerca, cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
                         if (c0.w > 0)
                         {
                             c1 = LeerCeldaSeca(ix * 2 + 1, iz);
-                            ProbarIndiceSeco(c1.x, ws, cerca);
-                            ProbarIndiceSeco(c1.y, ws, cerca);
-                            ProbarIndiceSeco(c1.z, ws, cerca);
-                            ProbarIndiceSeco(c1.w, ws, cerca);
+                            ProbarIndiceSeco(c1.x, ws, umbralCerca, cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
+                            ProbarIndiceSeco(c1.y, ws, umbralCerca, cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
+                            ProbarIndiceSeco(c1.z, ws, umbralCerca, cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
+                            ProbarIndiceSeco(c1.w, ws, umbralCerca, cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
                         }
                     }
                 }
@@ -194,30 +268,58 @@ Frente BuscarFrente(float3 ws, float3 n, float3 dx, float3 dy)
             else
             {
                 for (int s = 0; s < totalSecas; s++)
-                {
-                    float4 zs = LeerDatoSeco(s, 0);
-                    cerca = max(cerca, zs.w - distance(ws, zs.xyz));
-                }
+                    ProbarIndiceSeco(s + 1, ws, umbralCerca, cerca, bestRawD, secondRawD, bestId, bestTec, bestHum, mascaraTec);
             }
         }
     }
 
-    float umbralCerca = _PSTieneOtrasTecnicas > 0.5 ? -3.6 : -3.0;
     if (cerca < umbralCerca) return f;
 
-    float3 w = PesosTriplanares(n);
-    float4 a = Triplanar(ws, w, 0.12, dx, dy) - 0.5;
-    float4 b = Triplanar(ws, w, 0.55, dx, dy) - 0.5;
-    float deforma = a.r * 3.0 + b.r * 0.8 + b.a * 0.3;
+    // Interior profundo de una única zona seca sin otra competidora cercana: evita los triplanares de borde.
+    if (bestId >= 0 && bestHum <= 0.001)
+    {
+        float minProf = (bestTec == 2 || bestTec == 3) ? 3.2 : (bestTec == 4 ? 5.0 : (bestTec == 1 ? 5.1 : 4.8));
+        float minMargen = (bestTec == 2 || bestTec == 3) ? 2.6 : (bestTec == 4 ? 3.5 : 5.2);
+        if (bestRawD > minProf && secondRawD < bestRawD - minMargen)
+        {
+            f.zona = bestId;
+            f.dentro = bestRawD;
+            f.humedad = 0.0;
+            f.tecnica = bestTec;
+            if (bestTec == 1 && abs(n.y) < 0.99)
+            {
+                float2 hilo = float2((ws.x + ws.z) * 0.42, ws.y * 0.015);
+                float2 hx = float2((dx.x + dx.z) * 0.42, dx.y * 0.015), hy = float2((dy.x + dy.z) * 0.42, dy.y * 0.015);
+                f.chorro = smoothstep(0.55, 0.78, SAMPLE_TEXTURE2D_GRAD(_PSPigmento, sampler_PSPigmento, hilo, hx, hy).a) * (1.0 - abs(n.y));
+            }
+            return f;
+        }
+    }
+
+    // Solo muestrea los campos de borde que usan las técnicas presentes cerca de este píxel.
+    bool usaAgua = (mascaraTec & 3) != 0;
+    bool usaA = usaAgua || ((mascaraTec & 16) != 0);
+    bool usaB = usaAgua || ((mascaraTec & 12) != 0);
+
+    float4 a = usaA ? (Triplanar(ws, w, 0.12, dx, dy) - 0.5) : 0;
+    float4 b = usaB ? (Triplanar(ws, w, 0.55, dx, dy) - 0.5) : 0;
+    float deforma = usaAgua ? (a.r * 3.0 + b.r * 0.8 + b.a * 0.3) : 0.0;
 
     // En lo vertical el agua escurre: hilos que bajan antes que el resto.
-    float2 hilo = float2((ws.x + ws.z) * 0.42, ws.y * 0.015);
-    float2 hx = float2((dx.x + dx.z) * 0.42, dx.y * 0.015), hy = float2((dy.x + dy.z) * 0.42, dy.y * 0.015);
-    float chorro = smoothstep(0.55, 0.78, SAMPLE_TEXTURE2D_GRAD(_PSPigmento, sampler_PSPigmento, hilo, hx, hy).a) * (1.0 - abs(n.y));
+    float chorro = 0.0;
+    if (usaAgua && abs(n.y) < 0.99)
+    {
+        float2 hilo = float2((ws.x + ws.z) * 0.42, ws.y * 0.015);
+        float2 hx = float2((dx.x + dx.z) * 0.42, dx.y * 0.015), hy = float2((dy.x + dy.z) * 0.42, dy.y * 0.015);
+        chorro = smoothstep(0.55, 0.78, SAMPLE_TEXTURE2D_GRAD(_PSPigmento, sampler_PSPigmento, hilo, hx, hy).a) * (1.0 - abs(n.y));
+    }
     f.chorro = chorro;
 
     for (int k = 0; k < total; k++)
-        AcumularZona(k, _PSZona[k], (int)round(_PSZonaEstado[k].y), _PSZonaEstado[k].x, ws, n, deforma, chorro, a, b, f);
+    {
+        if (rawAct[k] >= umbralCerca)
+            AcumularZonaConDist(k, _PSZona[k], rawAct[k], tecAct[k], _PSZonaEstado[k].x, ws, n, deforma, chorro, a, b, f);
+    }
 
     if (enMapaSeco)
     {
@@ -225,23 +327,20 @@ Frente BuscarFrente(float3 ws, float3 n, float3 dx, float3 dy)
         {
             if (c0.x > 0)
             {
-                if (zSeca0.w - distance(ws, zSeca0.xyz) >= umbralCerca)
-                {
-                    int idx0 = c0.x - 1;
-                    int tec0 = _PSTieneOtrasTecnicas > 0.5 ? (int)round(LeerDatoSeco(idx0, 1).a) : 0;
-                    AcumularZona(PS_MAX_ZONAS + idx0, zSeca0, tec0, 0.0, ws, n, deforma, chorro, a, b, f);
-                }
+                if (rawSeca0 >= umbralCerca)
+                    AcumularZonaConDist(PS_MAX_ZONAS + (c0.x - 1), zSeca0, rawSeca0, tecSeca0, 0.0, ws, n, deforma, chorro, a, b, f);
                 if (c0.y > 0)
                 {
-                    EvaluarIndiceSeco(c0.y, ws, n, deforma, chorro, a, b, f);
-                    EvaluarIndiceSeco(c0.z, ws, n, deforma, chorro, a, b, f);
-                    EvaluarIndiceSeco(c0.w, ws, n, deforma, chorro, a, b, f);
+                    if (rawSeca1 >= umbralCerca)
+                        AcumularZonaConDist(PS_MAX_ZONAS + (c0.y - 1), zSeca1, rawSeca1, tecSeca1, 0.0, ws, n, deforma, chorro, a, b, f);
+                    EvaluarIndiceSeco(c0.z, ws, n, umbralCerca, deforma, chorro, a, b, f);
+                    EvaluarIndiceSeco(c0.w, ws, n, umbralCerca, deforma, chorro, a, b, f);
                     if (c0.w > 0)
                     {
-                        EvaluarIndiceSeco(c1.x, ws, n, deforma, chorro, a, b, f);
-                        EvaluarIndiceSeco(c1.y, ws, n, deforma, chorro, a, b, f);
-                        EvaluarIndiceSeco(c1.z, ws, n, deforma, chorro, a, b, f);
-                        EvaluarIndiceSeco(c1.w, ws, n, deforma, chorro, a, b, f);
+                        EvaluarIndiceSeco(c1.x, ws, n, umbralCerca, deforma, chorro, a, b, f);
+                        EvaluarIndiceSeco(c1.y, ws, n, umbralCerca, deforma, chorro, a, b, f);
+                        EvaluarIndiceSeco(c1.z, ws, n, umbralCerca, deforma, chorro, a, b, f);
+                        EvaluarIndiceSeco(c1.w, ws, n, umbralCerca, deforma, chorro, a, b, f);
                     }
                 }
             }
@@ -249,10 +348,15 @@ Frente BuscarFrente(float3 ws, float3 n, float3 dx, float3 dy)
         else
         {
             for (int s = 0; s < totalSecas; s++)
-                EvaluarIndiceSeco(s + 1, ws, n, deforma, chorro, a, b, f);
+                EvaluarIndiceSeco(s + 1, ws, n, umbralCerca, deforma, chorro, a, b, f);
         }
     }
     return f;
+}
+
+Frente BuscarFrente(float3 ws, float3 n, float3 dx, float3 dy)
+{
+    return BuscarFrenteConPesos(ws, n, PesosTriplanares(n), dx, dy);
 }
 
 float Cobertura(Frente f)
@@ -267,6 +371,18 @@ float Cobertura(Frente f)
 // Versión para recortar geometría en cualquier pasada.
 float CoberturaEn(float3 ws, float3 n) { return Cobertura(BuscarFrente(ws, normalize(n), ddx(ws), ddy(ws))); }
 
+void MuestrearBordeTintaCorrida(float3 ws, float3 n, inout bool muestreado, inout float deforma, inout float chorro)
+{
+    if (muestreado) return;
+    muestreado = true;
+    float2 uvDom = abs(n.y) > 0.65 ? ws.xz : (abs(n.x) > abs(n.z) ? ws.zy : ws.xy);
+    float aR = SAMPLE_TEXTURE2D_LOD(_PSPigmento, sampler_PSPigmento, uvDom * 0.12, 2.0).r - 0.5;
+    deforma = aR * 3.0;
+    chorro = abs(n.y) < 0.99
+        ? smoothstep(0.55, 0.78, SAMPLE_TEXTURE2D_LOD(_PSPigmento, sampler_PSPigmento, float2((ws.x + ws.z) * 0.42, ws.y * 0.015), 1.0).a) * (1.0 - abs(n.y))
+        : 0.0;
+}
+
 // Consulta sin derivadas de pantalla para la pasada de tinta (mundo 2: acuarela con tinta corrida).
 float2 CoberturaTintaCorrida(float3 ws, float3 n)
 {
@@ -279,88 +395,69 @@ float2 CoberturaTintaCorrida(float3 ws, float3 n)
     int totalSecas = (int)_PSZonasSecas;
     float mejor = -100.0;
     float hum = 0.0;
+    bool muestreado = false;
+    float deforma = 0.0, chorro = 0.0;
 
-    float cerca = -100.0;
-    for (int i = 0; i < total; i++)
+    // Una sola pasada con muestreo diferido al encontrar la primera zona de tinta corrida dentro de 3,6 m.
+    for (int k = 0; k < total; k++)
     {
-        if ((int)round(_PSZonaEstado[i].y) == 1)
-            cerca = max(cerca, _PSZona[i].w - distance(ws, _PSZona[i].xyz));
+        if ((int)round(_PSZonaEstado[k].y) != 1) continue;
+        float4 z = _PSZona[k];
+        if (z.w <= 0.0) continue;
+        float d0 = z.w - distance(ws, z.xyz);
+        if (d0 < -3.6) continue;
+        MuestrearBordeTintaCorrida(ws, n, muestreado, deforma, chorro);
+        float d = d0 + deforma * 1.12 * saturate(z.w * 0.6) + chorro * 1.45 * saturate((z.y - ws.y) * 0.85);
+        if (d > mejor) { mejor = d; hum = _PSZonaEstado[k].x; }
     }
 
-    bool enMapa = false;
-    bool desborde = _PSMapaTam.z >= 0.5;
-    int4 c0 = int4(0, 0, 0, 0), c1 = int4(0, 0, 0, 0);
     if (totalSecas > 0)
     {
         float2 uvMapa = (ws.xz - _PSMapaRect.xy) * _PSMapaRect.zw;
-        enMapa = uvMapa.x >= 0.0 && uvMapa.x < 1.0 && uvMapa.y >= 0.0 && uvMapa.y < 1.0;
-        if (enMapa)
+        if (uvMapa.x >= 0.0 && uvMapa.x < 1.0 && uvMapa.y >= 0.0 && uvMapa.y < 1.0)
         {
+            bool desborde = _PSMapaTam.z >= 0.5;
             if (!desborde)
             {
                 int ix = clamp((int)floor(uvMapa.x * _PSMapaTam.x), 0, (int)_PSMapaTam.x - 1);
                 int iz = clamp((int)floor(uvMapa.y * _PSMapaTam.y), 0, (int)_PSMapaTam.y - 1);
-                c0 = LeerCeldaSeca(ix * 2, iz);
-                if (c0.w > 0) c1 = LeerCeldaSeca(ix * 2 + 1, iz);
+                int4 c0 = LeerCeldaSeca(ix * 2, iz);
+                int4 c1 = c0.w > 0 ? LeerCeldaSeca(ix * 2 + 1, iz) : int4(0, 0, 0, 0);
                 int indices[8] = { c0.x, c0.y, c0.z, c0.w, c1.x, c1.y, c1.z, c1.w };
                 for (int s = 0; s < 8; s++)
                 {
                     int cod = indices[s];
                     if (cod <= 0) break;
                     int idx = cod - 1;
-                    float4 zs = LeerDatoSeco(idx, 0);
-                    float d0 = zs.w - distance(ws, zs.xyz);
-                    if (d0 >= -3.6 && (int)round(LeerDatoSeco(idx, 1).a) == 1) cerca = max(cerca, d0);
+                    float4 z = LeerDatoSeco(idx, 0);
+                    float d0 = z.w - distance(ws, z.xyz);
+                    if (d0 < -3.6 || (int)round(LeerDatoSeco(idx, 1).a) != 1) continue;
+                    MuestrearBordeTintaCorrida(ws, n, muestreado, deforma, chorro);
+                    float d = d0 + deforma * 1.12 * saturate(z.w * 0.6) + chorro * 1.45 * saturate((z.y - ws.y) * 0.85);
+                    if (d > mejor) { mejor = d; hum = 0.0; }
                 }
             }
             else
             {
                 for (int s = 0; s < totalSecas; s++)
                 {
-                    float4 zs = LeerDatoSeco(s, 0);
-                    float d0 = zs.w - distance(ws, zs.xyz);
-                    if (d0 >= -3.6 && (int)round(LeerDatoSeco(s, 1).a) == 1) cerca = max(cerca, d0);
+                    float4 z = LeerDatoSeco(s, 0);
+                    float d0 = z.w - distance(ws, z.xyz);
+                    if (d0 < -3.6 || (int)round(LeerDatoSeco(s, 1).a) != 1) continue;
+                    MuestrearBordeTintaCorrida(ws, n, muestreado, deforma, chorro);
+                    float d = d0 + deforma * 1.12 * saturate(z.w * 0.6) + chorro * 1.45 * saturate((z.y - ws.y) * 0.85);
+                    if (d > mejor) { mejor = d; hum = 0.0; }
                 }
             }
         }
     }
-    if (cerca < -3.6) return 0.0;
 
-    // Una sola lectura isotrópica en el plano dominante para la pasada de tinta (sin triplanar ni aniso).
-    float2 uvDom = abs(n.y) > 0.65 ? ws.xz : (abs(n.x) > abs(n.z) ? ws.zy : ws.xy);
-    float aR = SAMPLE_TEXTURE2D_LOD(_PSPigmento, sampler_PSPigmento, uvDom * 0.12, 2.0).r - 0.5;
-    float deforma = aR * 3.0;
-    float chorro = smoothstep(0.55, 0.78, SAMPLE_TEXTURE2D_LOD(_PSPigmento, sampler_PSPigmento, float2((ws.x + ws.z) * 0.42, ws.y * 0.015), 1.0).a) * (1.0 - abs(n.y));
-
-    for (int k = 0; k < total; k++)
-    {
-        if ((int)round(_PSZonaEstado[k].y) != 1) continue;
-        float4 z = _PSZona[k];
-        if (z.w <= 0.0) continue;
-        float d = z.w - distance(ws, z.xyz) + deforma * 1.12 * saturate(z.w * 0.6) + chorro * 1.45 * saturate((z.y - ws.y) * 0.85);
-        if (d > mejor) { mejor = d; hum = _PSZonaEstado[k].x; }
-    }
-
-    if (enMapa)
-    {
-        int indices[8] = { c0.x, c0.y, c0.z, c0.w, c1.x, c1.y, c1.z, c1.w };
-        int lim = desborde ? totalSecas : 8;
-        for (int s = 0; s < lim; s++)
-        {
-            int cod = desborde ? (s + 1) : indices[s];
-            if (cod <= 0) break;
-            int idx = cod - 1;
-            if ((int)round(LeerDatoSeco(idx, 1).a) != 1) continue;
-            float4 z = LeerDatoSeco(idx, 0);
-            float d = z.w - distance(ws, z.xyz) + deforma * 1.12 * saturate(z.w * 0.6) + chorro * 1.45 * saturate((z.y - ws.y) * 0.85);
-            if (d > mejor) { mejor = d; hum = 0.0; }
-        }
-    }
+    if (!muestreado) return 0.0;
     return float2(smoothstep(-0.08, 0.08, mejor), hum);
 }
 
 // Mundo 1 — Acuarela: el valor de la grisalla se vuelve densidad de pigmento, así la sombra es color profundo y no gris sucio.
-float3 Acuarela(Frente f, float3 pigmento, float valor, float propio, float mancha, float amplio, float fibra)
+float3 AcuarelaConPapel(Frente f, float3 pigmento, float valor, float propio, float mancha, float amplio, float fibra, float3 papel)
 {
     float borde = exp(-max(f.dentro, 0.0) / 0.07);                              // pigmento empujado hacia la orilla
     float segunda = f.dentro - 0.8 - mancha * 1.6;                              // segunda capa, que llega más tarde
@@ -373,14 +470,18 @@ float3 Acuarela(Frente f, float3 pigmento, float valor, float propio, float manc
     densidad += borde * 0.80 + bordeCapa * 0.42 + flor * 0.20;
     densidad += f.humedad * 0.35 * exp(-max(f.dentro, 0.0) / 1.2);              // mojado se ve más oscuro
     densidad *= max(0.25, 1.0 + mancha * 1.7 + amplio * 1.9 - fibra * 1.3);                // el pigmento se asienta en los poros
-    float3 papel = SRGBToLinear(_PSPapel.rgb);
     float negro = lerp(0.14, 1.0, smoothstep(0.04, 0.40, propio));              // el hierro y la tinta siguen oscuros
     return papel * pow(max(pigmento, 0.012), max(densidad, 0.05)) * negro;
 }
 
+float3 Acuarela(Frente f, float3 pigmento, float valor, float propio, float mancha, float amplio, float fibra)
+{
+    return AcuarelaConPapel(f, pigmento, valor, propio, mancha, amplio, fibra, SRGBToLinear(_PSPapel.rgb));
+}
+
 // Mundo 2 — Acuarela con tinta corrida: el agua disuelve la tinta de bordes y sombras y la arrastra en velos y escurridos.
-float3 AcuarelaTintaCorrida(Frente f, float3 pigmento, float valor, float propio, float charco,
-                            float4 pincel, float amplio, float fibra, float3 n)
+float3 AcuarelaTintaCorridaConPapel(Frente f, float3 pigmento, float valor, float propio, float charco,
+                                    float4 pincel, float amplio, float fibra, float3 n, float3 papel)
 {
     float mancha = pincel.r;
     float borde = exp(-max(f.dentro, 0.0) / 0.09);
@@ -395,7 +496,6 @@ float3 AcuarelaTintaCorrida(Frente f, float3 pigmento, float valor, float propio
     densidad += f.humedad * 0.42 * exp(-max(f.dentro, 0.0) / 1.35);
     densidad *= max(0.25, 1.0 + mancha * 1.75 + amplio * 2.0 - fibra * 1.35);
 
-    float3 papel = SRGBToLinear(_PSPapel.rgb);
     float negro = lerp(0.14, 1.0, smoothstep(0.04, 0.40, propio));
     float3 base = papel * pow(max(pigmento, 0.012), max(densidad, 0.05)) * negro;
 
@@ -411,9 +511,16 @@ float3 AcuarelaTintaCorrida(Frente f, float3 pigmento, float valor, float propio
     return lerp(base, base * lerp(float3(1, 1, 1), tintaDiluida * 2.2 + 0.14, 0.82), veloTinta);
 }
 
+float3 AcuarelaTintaCorrida(Frente f, float3 pigmento, float valor, float propio, float charco,
+                            float4 pincel, float amplio, float fibra, float3 n)
+{
+    return AcuarelaTintaCorridaConPapel(f, pigmento, valor, propio, charco, pincel, amplio, fibra, n, SRGBToLinear(_PSPapel.rgb));
+}
+
 // Mundos 3 y 4 — Acrílico y acrílico denso: capas opacas y mates, borde de pincel plano y segunda mano visible.
-float3 Acrilico(Frente f, float3 ws, float3 n, float3 pigmento, float3 vecino, float valor, float propio,
-                float media, float plena, float4 pincel, float4 amplio, float fibra, bool denso, bool esAcento)
+float3 AcrilicoConBase(Frente f, float3 ws, float3 n, float3 pigmento, float3 vecino, float valor, float propio,
+                       float media, float plena, float4 pincel, float4 amplio, float fibra, bool denso, bool esAcento,
+                       float3 baseGris)
 {
     float2 uv = CoordenadasPincelPlano(ws, n);
     // Segunda mano cruzada en pasadas escalonadas a pulso (evita aspecto de baldosa regular).
@@ -460,7 +567,6 @@ float3 Acrilico(Frente f, float3 ws, float3 n, float3 pigmento, float3 vecino, f
     // Surco plano de cerdas y diente mate ligero (mucho menos poro de papel que la acuarela).
     float cerda = pincel.g * (denso ? 0.34 : 0.22) + amplio.g * (denso ? 0.16 : 0.10);
     float diente = fibra * (denso ? 0.04 : 0.10);
-    float3 baseGris = ValorAColor(valor);
 
     float op1 = saturate((denso ? 0.88 : 0.65) + pincel.g * (denso ? 0.10 : 0.18));
     float3 capa1 = lerp(baseGris, colorOpaco * (0.94 + cerda * 0.65 + diente), op1);
@@ -483,12 +589,19 @@ float3 Acrilico(Frente f, float3 ws, float3 n, float3 pigmento, float3 vecino, f
     return final;
 }
 
+float3 Acrilico(Frente f, float3 ws, float3 n, float3 pigmento, float3 vecino, float valor, float propio,
+                float media, float plena, float4 pincel, float4 amplio, float fibra, bool denso, bool esAcento)
+{
+    return AcrilicoConBase(f, ws, n, pigmento, vecino, valor, propio, media, plena, pincel, amplio, fibra, denso, esAcento, ValorAColor(valor));
+}
+
 // Mundo 5 — Óleo sobre Grisalla_Empaste: pinceladas anchas y contadas (18 a 58 cm), color casi plano dentro,
 // relieve en bordes y pocas cerdas paralelas (horneado en _PSOleo, sin curvas de nivel), dirección según la forma.
-float3 Oleo(Frente f, float3 ws, float3 n, float3 dx, float3 dy, float3 dndx, float3 dndy,
-            float azar, float3 luzDir, float luzSombra,
-            float3 pigmento, float3 vecino, float3 tercero, float3 pigmentoZ2,
-            float valor, float propio, float media, float plena, bool esAcento)
+float3 OleoConBase(Frente f, float3 ws, float3 n, float3 dx, float3 dy, float3 dndx, float3 dndy,
+                   float azar, float3 luzDir, float luzSombra,
+                   float3 pigmento, float3 vecino, float3 tercero, float3 pigmentoZ2,
+                   float valor, float propio, float media, float plena, bool esAcento,
+                   float3 papelLin, float3 baseEmpaste)
 {
     // 1 baldosa de _PSOleo = 2,4 m en el mundo (3 a 8 pinceladas anchas y alargadas por cara de caja).
     const float escOleo = 1.0 / 2.4;
@@ -600,13 +713,22 @@ float3 Oleo(Frente f, float3 ws, float3 n, float3 dx, float3 dy, float3 dndx, fl
                    * lerp(0.15, 0.27, f.humedad)
                    * (0.35 + 0.65 * luzSombra)
                    * cresta;
-    float3 brilloAceite = lerp(matizTrazo, SRGBToLinear(_PSPapel.rgb), 0.42) * satinado;
+    float3 brilloAceite = lerp(matizTrazo, papelLin, 0.42) * satinado;
 
     // En la orilla externa la pasta húmeda se posa sobre la grisalla de empaste por pinceladas enteras.
-    float3 baseEmpaste = ValorAColor(valor);
     float arrastreGrisalla = exp(-max(f.dentro, 0.0) / 0.20) * smoothstep(0.28, 0.76, 1.0 - idTrazo) * 0.34;
     float opacidad = saturate(0.97 - arrastreGrisalla);
     return lerp(baseEmpaste, colorOleo + brilloAceite, opacidad);
+}
+
+float3 Oleo(Frente f, float3 ws, float3 n, float3 dx, float3 dy, float3 dndx, float3 dndy,
+            float azar, float3 luzDir, float luzSombra,
+            float3 pigmento, float3 vecino, float3 tercero, float3 pigmentoZ2,
+            float valor, float propio, float media, float plena, bool esAcento)
+{
+    return OleoConBase(f, ws, n, dx, dy, dndx, dndy, azar, luzDir, luzSombra,
+                       pigmento, vecino, tercero, pigmentoZ2, valor, propio, media, plena, esAcento,
+                       SRGBToLinear(_PSPapel.rgb), ValorAColor(valor));
 }
 
 #endif

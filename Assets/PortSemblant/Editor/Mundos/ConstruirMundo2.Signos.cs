@@ -502,10 +502,7 @@ namespace PortSemblant.Edicion.Mundos
             foreach (Collider col in inst.GetComponentsInChildren<Collider>(true))
                 Object.DestroyImmediate(col);
             foreach (SkinnedMeshRenderer smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            {
-                smr.updateWhenOffscreen = true;
-                smr.forceMatrixRecalculationPerRender = true;
-            }
+                OptimizadorEscenas46.OptimizarSkinnedPersonaje(smr);
             return inst.transform;
         }
 
@@ -758,6 +755,11 @@ namespace PortSemblant.Edicion.Mundos
                 m.localRotation = Quaternion.Euler(0f, (i * 37f) % 180f, 0f);
                 m.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+            string sufijoSeguro = nombre.Replace(" ", "_").Replace(":", "");
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Almacenes", "Migas_" + sufijoSeguro, cont,
+                cont.GetComponentsInChildren<MeshFilter>(false),
+                _ => "M", contenedorLotes: cont, limpiarSobrantes: true);
         }
 
         static void AnadirVolumenHuella(Transform huella) =>

@@ -67,6 +67,19 @@ namespace PortSemblant.Juego
         int fotogramaCandidatos = -1;
         SignoEnEscena signoCandidatos;
 
+        SignoEncuadrable ultimoEncuadrableCercano;
+        SignoEnEscena ultimoSignoCercanoCache;
+        PuntoDeElemento ultimoPuntoSignoCercanoCache;
+        bool marcasOcultadasEnCercano;
+        Func<string, bool> delegadoParteUnida;
+        Func<string, bool> delegadoNombreRespaldado;
+        int ultimaVersionVerbos = -1;
+        SignoEnEscena ultimoSignoVerbos;
+        bool ultimoAbsorcionVerbos;
+        bool dudarMostradoEnCuadro;
+        SignoEnEscena ultimoSignoPuntoBase;
+        PuntoDeElemento puntoSignoActivoCache;
+
         readonly List<Candidato> candidatos = new();
         readonly List<(Vector3 a, Vector3 b)> segmentosBuffer = new();
         readonly List<Transform> ventanaRastroBuffer = new();
@@ -126,6 +139,8 @@ namespace PortSemblant.Juego
 
         void Awake()
         {
+            delegadoParteUnida = ComprobarParteUnida;
+            delegadoNombreRespaldado = ComprobarNombreRespaldado;
             ReconstruirAccionesReasignables();
 
             accionPosicionRaton = new InputAction("PosicionRaton", InputActionType.Value, "<Mouse>/position", expectedControlType: "Vector2");
@@ -342,6 +357,7 @@ namespace PortSemblant.Juego
         public void RefrescarVisuales()
         {
             if (!signoActivo) return;
+            ultimaVersionVerbos = -1;
             ActualizarCandidatos();
             ActualizarVisualesDeCuadro();
         }
@@ -397,13 +413,25 @@ namespace PortSemblant.Juego
                     signoCercanoPrevio.OcultarMarcasDeElementos();
                     signoCercanoPrevio = null;
                 }
+                ultimoEncuadrableCercano = null;
+                ultimoSignoCercanoCache = null;
+                ultimoPuntoSignoCercanoCache = null;
+                marcasOcultadasEnCercano = false;
                 SoltarAnclaPropia();
                 return;
             }
 
-            SignoEnEscena cercano = camaraCompuesta.SignoCercano
-                ? camaraCompuesta.SignoCercano.GetComponent<SignoEnEscena>()
-                : null;
+            SignoEncuadrable encCercano = camaraCompuesta.SignoCercano;
+            if (encCercano != ultimoEncuadrableCercano)
+            {
+                ultimoEncuadrableCercano = encCercano;
+                ultimoSignoCercanoCache = encCercano ? encCercano.GetComponent<SignoEnEscena>() : null;
+                ultimoPuntoSignoCercanoCache = ultimoSignoCercanoCache && ultimoSignoCercanoCache.Datos
+                    ? ultimoSignoCercanoCache.BuscarPunto(ultimoSignoCercanoCache.Datos.idSigno)
+                    : null;
+                marcasOcultadasEnCercano = false;
+            }
+            SignoEnEscena cercano = ultimoSignoCercanoCache;
 
             if (signoCercanoPrevio && signoCercanoPrevio != cercano)
                 signoCercanoPrevio.OcultarMarcasDeElementos();
@@ -412,9 +440,12 @@ namespace PortSemblant.Juego
 
             if (cercano && (!cercano.EstaRehecho || cercano.PermiteRelectura) && cercano.Datos)
             {
-                PuntoDeElemento puntoSigno = cercano.BuscarPunto(cercano.Datos.idSigno);
+                if (!ultimoPuntoSignoCercanoCache)
+                    ultimoPuntoSignoCercanoCache = cercano.BuscarPunto(cercano.Datos.idSigno);
+                PuntoDeElemento puntoSigno = ultimoPuntoSignoCercanoCache;
                 if (!cercano.EstaRehecho)
                 {
+                    marcasOcultadasEnCercano = false;
                     // Señal sutil sin texto: un aro abierto de tinta respira solo sobre el letrero aún cooptado.
                     if (puntoSigno)
                     {
@@ -424,10 +455,11 @@ namespace PortSemblant.Juego
                         puntoSigno.FijarEstado(true, estado: 0, opacidad: respira);
                     }
                 }
-                else
+                else if (!marcasOcultadasEnCercano)
                 {
                     // En signos ya rehechos nunca quedan anillos de enlace sobre el cartel o los habitantes.
                     cercano.OcultarMarcasDeElementos();
+                    marcasOcultadasEnCercano = true;
                 }
 
                 // Permite encuadrar también haciendo clic directo con ratón sobre el letrero cercano.
@@ -438,12 +470,13 @@ namespace PortSemblant.Juego
                     Vector2 raton = Mouse.current.position.ReadValue();
                     // Con la cámara libre el cursor está oculto: basta con que el letrero esté a la vista.
                     if (vp.z > 0f && (camaraCompuesta.DebeCapturarCursor || Vector2.Distance(new Vector2(vp.x, vp.y), raton) <= Screen.height * 0.20f))
-                        camaraCompuesta.IntentarEncuadrarSigno(camaraCompuesta.SignoCercano);
+                        camaraCompuesta.IntentarEncuadrarSigno(encCercano);
                 }
             }
-            else if (cercano)
+            else if (cercano && !marcasOcultadasEnCercano)
             {
                 cercano.OcultarMarcasDeElementos();
+                marcasOcultadasEnCercano = true;
             }
 
             SoltarAnclaPropia();
@@ -760,12 +793,12 @@ namespace PortSemblant.Juego
             float radioIman = Mathf.Max(48f, alto * 0.085f);
             float mejorDist = radioIman;
             int mejor = -1;
+            bool tieneExtremoAbierto = gestor?.Gramatica != null && gestor.Gramatica.TieneExtremoAbierto;
 
             for (int i = 0; i < candidatos.Count; i++)
             {
                 if (trazando && !trazoPorToques && candidatos[i].EsForma) continue;
                 // En ratón libre, el espacio abierto solo imanta al arrastrar o cuando ya existe un extremo abierto que retirar.
-                bool tieneExtremoAbierto = gestor?.Gramatica != null && gestor.Gramatica.TieneExtremoAbierto;
                 if (candidatos[i].EsExtremoLibre && !trazando && !tieneExtremoAbierto) continue;
                 float d = Vector2.Distance(posPantalla, candidatos[i].PosicionPantalla);
                 float efectivo = candidatos[i].EsForma ? d * 0.92f : (candidatos[i].EsExtremoLibre ? d * 1.15f : d);
@@ -1156,16 +1189,32 @@ namespace PortSemblant.Juego
             // Actualiza representaciones específicas de los verbos sobre el signo activo.
             if (signoActivo.Datos)
             {
-                if (signoActivo.Datos.PideVerbo(VerboDelSigno.Rastrear))
-                    signoActivo.ActualizarHuellasVisibles(gramatica.HuellasAlcanzadas, gramatica.RastroCompleto);
+                int versionActual = gramatica.VersionEstado;
+                bool verbosCambiados = ultimoSignoVerbos != signoActivo
+                    || ultimaVersionVerbos != versionActual
+                    || ultimoAbsorcionVerbos != absorcion;
 
-                if (signoActivo.Datos.PideVerbo(VerboDelSigno.Desmontar))
-                    signoActivo.ActualizarPartesDesmontadas(id =>
-                        gestor.TryObtenerElemento(id, out ElementoDelCuadro e) && e is Parte pt && gramatica.EstaParteUnida(pt));
+                if (verbosCambiados)
+                {
+                    ultimoSignoVerbos = signoActivo;
+                    ultimaVersionVerbos = versionActual;
+                    ultimoAbsorcionVerbos = absorcion;
 
-                if (signoActivo.Datos.PideVerbo(VerboDelSigno.Disputar))
-                    signoActivo.ActualizarNombresRespaldados(id =>
-                        gestor.TryObtenerElemento(id, out ElementoDelCuadro e) && e is Nombre nm && gramatica.EstaNombreRespaldado(nm));
+                    if (signoActivo.Datos.PideVerbo(VerboDelSigno.Rastrear))
+                        signoActivo.ActualizarHuellasVisibles(gramatica.HuellasAlcanzadas, gramatica.RastroCompleto);
+
+                    if (signoActivo.Datos.PideVerbo(VerboDelSigno.Desmontar))
+                    {
+                        delegadoParteUnida ??= ComprobarParteUnida;
+                        signoActivo.ActualizarPartesDesmontadas(delegadoParteUnida);
+                    }
+
+                    if (signoActivo.Datos.PideVerbo(VerboDelSigno.Disputar))
+                    {
+                        delegadoNombreRespaldado ??= ComprobarNombreRespaldado;
+                        signoActivo.ActualizarNombresRespaldados(delegadoNombreRespaldado);
+                    }
+                }
 
                 if (signoActivo.Datos.PideVerbo(VerboDelSigno.Dudar))
                 {
@@ -1175,16 +1224,23 @@ namespace PortSemblant.Juego
                         Vector3 punta = tienePuntaExtremoPersonalizada ? puntaExtremoAbiertoMundo : signoActivo.PosicionExtremoAbiertoMundo;
                         if (orig) signoActivo.MostrarExtremoAbierto(orig.PosicionAnclaMundo, punta, debil, pulso);
                         signoActivo.ActualizarMiradaCandidatosDudar(true, punta);
+                        dudarMostradoEnCuadro = true;
                     }
-                    else
+                    else if (dudarMostradoEnCuadro || verbosCambiados)
                     {
                         signoActivo.OcultarExtremoAbierto();
                         signoActivo.ActualizarMiradaCandidatosDudar(false, Vector3.zero);
+                        dudarMostradoEnCuadro = false;
                     }
                 }
             }
 
-            PuntoDeElemento pSigno = signoActivo.BuscarPunto(signoActivo.Datos.idSigno);
+            if (ultimoSignoPuntoBase != signoActivo)
+            {
+                ultimoSignoPuntoBase = signoActivo;
+                puntoSignoActivoCache = signoActivo.Datos ? signoActivo.BuscarPunto(signoActivo.Datos.idSigno) : null;
+            }
+            PuntoDeElemento pSigno = puntoSignoActivoCache;
 
             // Formas pintadas sobre el propio letrero (nunca en un menú) cuando hay vínculos y no hay cartel de absorción encima.
             if (tieneVinculos && !absorcion && !EstaSiguiendoRastro)
@@ -1291,6 +1347,12 @@ namespace PortSemblant.Juego
             FijarDebilidad(0f);
             candidatoEnfocadoId = null;
             candidatoEnfocadoEsForma = false;
+            ultimaVersionVerbos = -1;
+            ultimoSignoVerbos = null;
+            dudarMostradoEnCuadro = false;
+            ultimoSignoPuntoBase = null;
+            puntoSignoActivoCache = null;
+            marcasOcultadasEnCercano = false;
 
             trazador?.OcultarTodo();
             selectorFormas?.Ocultar();
@@ -1342,6 +1404,14 @@ namespace PortSemblant.Juego
             debilidadDelVinculo = nuevo;
             AlCambiarDebilidad?.Invoke(debilidadDelVinculo);
         }
+
+        bool ComprobarParteUnida(string id) =>
+            gestor && gestor.Gramatica != null &&
+            gestor.TryObtenerElemento(id, out ElementoDelCuadro e) && e is Parte pt && gestor.Gramatica.EstaParteUnida(pt);
+
+        bool ComprobarNombreRespaldado(string id) =>
+            gestor && gestor.Gramatica != null &&
+            gestor.TryObtenerElemento(id, out ElementoDelCuadro e) && e is Nombre nm && gestor.Gramatica.EstaNombreRespaldado(nm);
 
         bool BuscarCandidato(string id, bool esForma, out Candidato encontrado)
         {

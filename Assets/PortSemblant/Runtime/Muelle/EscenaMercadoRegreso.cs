@@ -36,10 +36,14 @@ namespace PortSemblant.Muelle
         EsqueletoPersonaje esqPesca;
         EsqueletoPersonaje esqComprador;
         MenuDePartida menuCache;
+        float siguienteBusquedaMenu;
+        Camera camCache;
 
         bool activo;
         int indiceUsoActual = -1;
         float tiempoInterno;
+        bool poseReducidaAplicada;
+        const float DistanciaDormirTramoCuad = 38f * 38f;
 
         float distanciaManoVendedorMercancia = -1f;
         float distanciaManoCompradorMercancia = -1f;
@@ -99,9 +103,25 @@ namespace PortSemblant.Muelle
         void LateUpdate()
         {
             if (!Application.isPlaying || !activo) return;
-            if (!EstaPausado() && !OpcionesDelJuego.ReducirMovimiento)
-                tiempoInterno += Mathf.Min(Time.deltaTime, 0.1f);
-            AplicarComposicionActual(OpcionesDelJuego.ReducirMovimiento ? 0f : tiempoInterno);
+            if (EstaPausado()) return;
+            bool reducir = OpcionesDelJuego.ReducirMovimiento;
+            if (reducir)
+            {
+                if (!poseReducidaAplicada)
+                {
+                    AplicarComposicionActual(0f);
+                    poseReducidaAplicada = true;
+                }
+                return;
+            }
+            poseReducidaAplicada = false;
+
+            if (!camCache || !camCache.isActiveAndEnabled) camCache = Camera.main;
+            if (camCache && (camCache.transform.position - transform.position).sqrMagnitude > DistanciaDormirTramoCuad)
+                return;
+
+            tiempoInterno += Mathf.Min(Time.deltaTime, 0.1f);
+            AplicarComposicionActual(tiempoInterno);
         }
 
         public void AsegurarEstadoBaseRegreso()
@@ -137,8 +157,14 @@ namespace PortSemblant.Muelle
             activo = true;
             indiceUsoActual = usoResuelto;
             tiempoInterno = 0f;
+            poseReducidaAplicada = false;
+
+            // Garantiza una sola vez que el habitante del uso NO elegido conserva su pose y herramientas sin restos.
+            if (usoResuelto == 1) RestaurarHabitanteBase(quienSeca, ref esqSeca, posBaseSeca, rotBaseSeca);
+            else RestaurarHabitanteBase(quienPesca, ref esqPesca, posBasePesca, rotBasePesca);
 
             AplicarComposicionActual(0f);
+            poseReducidaAplicada = OpcionesDelJuego.ReducirMovimiento;
         }
 
         public void RestaurarEstadoBaseRegreso()
@@ -147,6 +173,7 @@ namespace PortSemblant.Muelle
             activo = false;
             indiceUsoActual = -1;
             tiempoInterno = 0f;
+            poseReducidaAplicada = false;
             distanciaManoVendedorMercancia = -1f;
             distanciaManoCompradorMercancia = -1f;
             distanciaManosPago = -1f;
@@ -169,7 +196,6 @@ namespace PortSemblant.Muelle
         {
             bool esUsoPesca = indiceUsoActual == 1;
             HabitanteEnEscena vendedor = esUsoPesca ? quienPesca : quienSeca;
-            HabitanteEnEscena inactivo = esUsoPesca ? quienSeca : quienPesca;
 
             if (!vendedor || !compradorAuxiliar)
             {
@@ -177,15 +203,8 @@ namespace PortSemblant.Muelle
                 return;
             }
 
-            // Garantiza que el habitante del uso NO elegido conserva su pose y herramientas sin restos.
-            if (inactivo)
-            {
-                if (esUsoPesca) RestaurarHabitanteBase(quienSeca, ref esqSeca, posBaseSeca, rotBaseSeca);
-                else RestaurarHabitanteBase(quienPesca, ref esqPesca, posBasePesca, rotBasePesca);
-            }
-
-            vendedor.enabled = false;
-            compradorAuxiliar.gameObject.SetActive(true);
+            if (vendedor.enabled) vendedor.enabled = false;
+            if (!compradorAuxiliar.gameObject.activeSelf) compradorAuxiliar.gameObject.SetActive(true);
 
             EsqueletoPersonaje esqV = esUsoPesca
                 ? (esqPesca ??= IkManosIntercambio.ObtenerEsqueletoOriginal(vendedor.transform))
@@ -322,7 +341,11 @@ namespace PortSemblant.Muelle
 
         bool EstaPausado()
         {
-            if (!menuCache) menuCache = FindAnyObjectByType<MenuDePartida>();
+            if (!menuCache && Time.unscaledTime >= siguienteBusquedaMenu)
+            {
+                siguienteBusquedaMenu = Time.unscaledTime + 0.5f;
+                menuCache = FindAnyObjectByType<MenuDePartida>();
+            }
             return menuCache && menuCache.Abierto;
         }
 

@@ -35,6 +35,9 @@ namespace PortSemblant.Personajes
         Vector3 miradaPechoActual;
         Vector3 miradaCabezaActual;
         PoseArticulada ultimaPose;
+        float proxBusquedaFigura;
+        float ultimaEscalaAplicadaD = float.NaN;
+        float ultimaEscalaAplicadaI = float.NaN;
 
         // Anulación opcional de coreografía y contacto de manos (cinemática inversa analítica de dos huesos).
         bool coreografiaActiva;
@@ -67,14 +70,14 @@ namespace PortSemblant.Personajes
         public float PesoMirada => pesoMirada;
         public PoseArticulada UltimaPose => ultimaPose;
         public EsqueletoPersonaje Esqueleto => esqueleto ??= new EsqueletoPersonaje(transform);
-        public Transform ApoyoMascara => Esqueleto.ObtenerTransform("ApoyoMascara") ?? Esqueleto.Cabeza;
+        public Transform ApoyoMascara => Esqueleto.ApoyoMascara ?? Esqueleto.Cabeza;
         public bool CoreografiaActiva => coreografiaActiva;
 
         public Vector3 PosicionCaderaMundo
         {
             get
             {
-                Transform cad = Esqueleto.ObtenerTransform("Cadera");
+                Transform cad = Esqueleto.Cadera;
                 return cad ? cad.position : transform.position + Vector3.up * 0.85f;
             }
         }
@@ -87,7 +90,7 @@ namespace PortSemblant.Personajes
         {
             get
             {
-                Transform h = Esqueleto.ObtenerTransform("Brazo.D") ?? Esqueleto.ObtenerTransform("Hombro.D");
+                Transform h = Esqueleto.BrazoD ?? Esqueleto.HombroD;
                 return h ? h.position : transform.position + Vector3.up * 1.45f;
             }
         }
@@ -96,7 +99,7 @@ namespace PortSemblant.Personajes
         {
             get
             {
-                Transform h = Esqueleto.ObtenerTransform("Brazo.I") ?? Esqueleto.ObtenerTransform("Hombro.I");
+                Transform h = Esqueleto.BrazoI ?? Esqueleto.HombroI;
                 return h ? h.position : transform.position + Vector3.up * 1.45f;
             }
         }
@@ -178,8 +181,8 @@ namespace PortSemblant.Personajes
             escalaObjetoD = 1f;
             escalaObjetoI = 1f;
             ignorarGravedadObjetos = false;
-            AplicarEscalaObjeto("Objeto.D", 1f);
-            AplicarEscalaObjeto("Objeto.I", 1f);
+            AplicarEscalaObjeto(esqueleto?.ObjetoD, 1f, ref ultimaEscalaAplicadaD);
+            AplicarEscalaObjeto(esqueleto?.ObjetoI, 1f, ref ultimaEscalaAplicadaI);
         }
 
         public void Configurar(RolMundo2 nuevoRol, float nuevaSemilla)
@@ -215,22 +218,31 @@ namespace PortSemblant.Personajes
                 avancePropio = DatosRolMundo2.EsHabitanteDeSigno(rol) ? 0f : 1f;
         }
 
-        void OnEnable() => EvaluarYAplicar();
+        void OnEnable()
+        {
+            ultimaEscalaAplicadaD = float.NaN;
+            ultimaEscalaAplicadaI = float.NaN;
+            EvaluarYAplicar();
+        }
         void LateUpdate()
         {
             if (coreografiaActiva && poseFijaCongelada) return;
-            Avanzar(Mathf.Min(Time.deltaTime, 0.1f));
+            bool aplicar = coreografiaActiva || CribadorDePersonajes.DebeAplicarEsqueleto(transform.position);
+            AvanzarInterno(Mathf.Min(Time.deltaTime, 0.1f), aplicar);
         }
 
         /// <summary>Evita reevaluar el esqueleto y la IK cada fotograma cuando la coreografía ya alcanzó su pose fija final.</summary>
         public void FijarCongeladoEnFinal(bool congelado) => poseFijaCongelada = congelado && coreografiaActiva;
 
-        public void Avanzar(float dt)
+        public void Avanzar(float dt) => AvanzarInterno(dt, aplicarEsqueleto: true);
+
+        void AvanzarInterno(float dt, bool aplicarEsqueleto)
         {
             tiempoInterno += dt;
             ActualizarEstado(dt);
             ActualizarMirada(dt);
-            EvaluarYAplicar();
+            if (aplicarEsqueleto)
+                EvaluarYAplicar();
         }
 
         /// <summary>Reaplica de inmediato la pose y la cinemática inversa sin adelantar el reloj interno.</summary>
@@ -246,12 +258,14 @@ namespace PortSemblant.Personajes
             }
             else if (!DatosRolMundo2.EsHabitanteDeSigno(rol))
             {
-                EnColor = SensorDeColor.Alcanzado(transform.position + Vector3.up * 0.9f, out _);
+                Vector3 p = transform.position;
+                EnColor = SensorDeColor.Alcanzado(new Vector3(p.x, p.y + 0.9f, p.z));
                 objetivoPropio = true;
             }
             else
             {
-                EnColor = SensorDeColor.Alcanzado(transform.position + Vector3.up * 0.9f, out _);
+                Vector3 p = transform.position;
+                EnColor = SensorDeColor.Alcanzado(new Vector3(p.x, p.y + 0.9f, p.z));
                 objetivoPropio = EnColor;
             }
 
@@ -263,7 +277,12 @@ namespace PortSemblant.Personajes
         {
             if (!objetivoMirada)
             {
-                FiguraEterea fig = FindAnyObjectByType<FiguraEterea>();
+                FiguraEterea fig = FiguraEterea.Instancia;
+                if (!fig && Time.unscaledTime >= proxBusquedaFigura)
+                {
+                    proxBusquedaFigura = Time.unscaledTime + 0.5f;
+                    fig = FindAnyObjectByType<FiguraEterea>();
+                }
                 if (fig) objetivoMirada = fig.transform;
             }
 
@@ -273,18 +292,20 @@ namespace PortSemblant.Personajes
 
             if (objetivoMirada)
             {
-                Vector3 cabezaMundo = transform.position + Vector3.up * 1.55f;
-                Vector3 destino = objetivoMirada.position + Vector3.up * 1.65f;
-                Vector3 delta = destino - cabezaMundo;
-                float dist = delta.magnitude;
+                Vector3 posRaiz = transform.position;
+                Vector3 posObj = objetivoMirada.position;
+                Vector3 delta = new(posObj.x - posRaiz.x, (posObj.y + 1.65f) - (posRaiz.y + 1.55f), posObj.z - posRaiz.z);
+                float distSq = delta.sqrMagnitude;
+                float radioMax = radioMirada + 0.65f;
 
-                if (dist <= radioMirada && dist > 0.25f)
+                if (distSq <= radioMirada * radioMirada && distSq > 0.0625f)
                 {
-                    Vector3 local = transform.InverseTransformDirection(delta.normalized);
+                    float invDist = 1f / Mathf.Sqrt(distSq);
+                    Vector3 local = transform.InverseTransformDirection(delta * invDist);
                     float yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
                     float pitch = -Mathf.Asin(Mathf.Clamp(local.y, -0.8f, 0.8f)) * Mathf.Rad2Deg;
 
-                    if (yaMiroCerca && Vector3.Distance(objetivoMirada.position, ultimaPosFigura) > 1.2f)
+                    if (yaMiroCerca && (posObj - ultimaPosFigura).sqrMagnitude > 1.44f)
                     {
                         yaMiroCerca = false;
                         tiempoMirando = 0f;
@@ -297,7 +318,7 @@ namespace PortSemblant.Personajes
                         if (tiempoMirando >= tiempoAtencion)
                         {
                             yaMiroCerca = true;
-                            ultimaPosFigura = objetivoMirada.position;
+                            ultimaPosFigura = posObj;
                         }
 
                         float yawClamped = Mathf.Clamp(yaw, -68f, 68f);
@@ -306,11 +327,19 @@ namespace PortSemblant.Personajes
                         objCabeza = new Vector3(pitchClamped * 0.82f, yawClamped * 0.64f, 0f);
                     }
                 }
-                else if (dist > radioMirada + 0.65f)
+                else if (distSq > radioMax * radioMax)
                 {
                     yaMiroCerca = false;
                     tiempoMirando = 0f;
                 }
+            }
+
+            if (!debeMirar && pesoMirada <= 0.0001f && miradaPechoActual.sqrMagnitude <= 1e-6f && miradaCabezaActual.sqrMagnitude <= 1e-6f)
+            {
+                pesoMirada = 0f;
+                miradaPechoActual = Vector3.zero;
+                miradaCabezaActual = Vector3.zero;
+                return;
             }
 
             float factorEstado = DatosRolMundo2.EsHabitanteDeSigno(rol) ? Mathf.Lerp(0.18f, 1f, LibertadCuerpo) : 1f;
@@ -324,15 +353,35 @@ namespace PortSemblant.Personajes
         void EvaluarYAplicar()
         {
             esqueleto ??= new EsqueletoPersonaje(transform);
-            bool reducir = OpcionesDelJuego.ReducirMovimiento;
-            PoseArticulada cooptada = GestosMundo2.EvaluarPoseCopiada(tiempoInterno, reducir);
-            PoseArticulada propia = GestosMundo2.EvaluarPropio(rol, tiempoInterno, semilla, reducir);
-
-            ultimaPose = PoseArticulada.MezclarPorCadena(cooptada, propia, LibertadManos, LibertadBrazos, LibertadCuerpo);
-            if (coreografiaActiva && pesoCoreografia > 0.001f)
+            float libM = LibertadManos;
+            if (coreografiaActiva && pesoCoreografia >= 0.9999f)
             {
-                ultimaPose = PoseArticulada.MezclarPorCadena(
-                    ultimaPose, poseCoreografia, pesoCoreografia, pesoCoreografia, pesoCoreografia);
+                ultimaPose = poseCoreografia;
+            }
+            else
+            {
+                bool reducir = OpcionesDelJuego.ReducirMovimiento;
+                float libB = LibertadBrazos;
+                float libC = LibertadCuerpo;
+                if (libM <= 0f)
+                {
+                    ultimaPose = GestosMundo2.EvaluarPoseCopiada(tiempoInterno, reducir);
+                }
+                else if (libC >= 1f)
+                {
+                    ultimaPose = GestosMundo2.EvaluarPropio(rol, tiempoInterno, semilla, reducir);
+                }
+                else
+                {
+                    PoseArticulada cooptada = GestosMundo2.EvaluarPoseCopiada(tiempoInterno, reducir);
+                    PoseArticulada propia = GestosMundo2.EvaluarPropio(rol, tiempoInterno, semilla, reducir);
+                    ultimaPose = PoseArticulada.MezclarPorCadena(cooptada, propia, libM, libB, libC);
+                }
+                if (coreografiaActiva && pesoCoreografia > 0.001f)
+                {
+                    ultimaPose = PoseArticulada.MezclarPorCadena(
+                        ultimaPose, poseCoreografia, pesoCoreografia, pesoCoreografia, pesoCoreografia);
+                }
             }
 
             Vector3 mPecho = miradaPechoActual;
@@ -349,11 +398,11 @@ namespace PortSemblant.Personajes
             }
 
             DatosRolMundo2.GravedadObjetos(rol, out float gravD, out float gravI);
-            float mezclaGrav = ignorarGravedadObjetos ? 0f : Mathf.Lerp(0.3f, 1f, LibertadManos);
+            float mezclaGrav = ignorarGravedadObjetos ? 0f : Mathf.Lerp(0.3f, 1f, libM);
             esqueleto.Aplicar(ultimaPose, mPecho, mCabeza, gravD * mezclaGrav, gravI * mezclaGrav);
 
-            AplicarEscalaObjeto("Objeto.D", coreografiaActiva ? escalaObjetoD : 1f);
-            AplicarEscalaObjeto("Objeto.I", coreografiaActiva ? escalaObjetoI : 1f);
+            AplicarEscalaObjeto(esqueleto.ObjetoD, coreografiaActiva ? escalaObjetoD : 1f, ref ultimaEscalaAplicadaD);
+            AplicarEscalaObjeto(esqueleto.ObjetoI, coreografiaActiva ? escalaObjetoI : 1f, ref ultimaEscalaAplicadaI);
 
             if (coreografiaActiva)
             {
@@ -361,8 +410,8 @@ namespace PortSemblant.Personajes
                 {
                     Vector3 polo = poloCodoD ?? (transform.position + transform.right * 0.45f - transform.forward * 0.35f + Vector3.up * 1.05f);
                     ResolverIkDosHuesos(
-                        esqueleto.ObtenerTransform("Brazo.D"),
-                        esqueleto.ObtenerTransform("Antebrazo.D"),
+                        esqueleto.BrazoD,
+                        esqueleto.AntebrazoD,
                         esqueleto.ManoD,
                         objetivoIkManoD.Value,
                         polo,
@@ -372,8 +421,8 @@ namespace PortSemblant.Personajes
                 {
                     Vector3 polo = poloCodoI ?? (transform.position - transform.right * 0.45f - transform.forward * 0.35f + Vector3.up * 1.05f);
                     ResolverIkDosHuesos(
-                        esqueleto.ObtenerTransform("Brazo.I"),
-                        esqueleto.ObtenerTransform("Antebrazo.I"),
+                        esqueleto.BrazoI,
+                        esqueleto.AntebrazoI,
                         esqueleto.ManoI,
                         objetivoIkManoI.Value,
                         polo,
@@ -399,49 +448,16 @@ namespace PortSemblant.Personajes
             mCabeza = new Vector3(pitch * 0.86f, yaw * 0.76f, 0f);
         }
 
-        void AplicarEscalaObjeto(string nombreHueso, float escala)
+        static void AplicarEscalaObjeto(Transform h, float escala, ref float ultimaEscala)
         {
-            Transform h = esqueleto?.ObtenerTransform(nombreHueso);
-            if (h) h.localScale = Vector3.one * escala;
+            if (!h) return;
+            if (!float.IsNaN(ultimaEscala) && Mathf.Approximately(ultimaEscala, escala)) return;
+            ultimaEscala = escala;
+            h.localScale = new Vector3(escala, escala, escala);
         }
 
-        Vector3 CalcularOffsetExtremoHueso(Transform hueso)
-        {
-            if (!hueso) return Vector3.zero;
-            SkinnedMeshRenderer smr = GetComponentInChildren<SkinnedMeshRenderer>(true);
-            if (!smr || !smr.sharedMesh || smr.bones == null) return Vector3.zero;
-
-            int idxBone = Array.IndexOf(smr.bones, hueso);
-            if (idxBone < 0) return Vector3.zero;
-
-            Mesh mesh = smr.sharedMesh;
-            if (!mesh.isReadable) return Vector3.zero;
-
-            Vector3[] verts = mesh.vertices;
-            BoneWeight[] weights = mesh.boneWeights;
-            Matrix4x4[] bindposes = mesh.bindposes;
-            if (weights == null || weights.Length != verts.Length || bindposes == null || idxBone >= bindposes.Length)
-                return Vector3.zero;
-
-            Matrix4x4 bp = bindposes[idxBone];
-            float mejorDistSq = 0f;
-            Vector3 mejorLocal = Vector3.zero;
-            for (int i = 0; i < verts.Length; i++)
-            {
-                BoneWeight bw = weights[i];
-                bool pertenece = (bw.boneIndex0 == idxBone && bw.weight0 > 0.5f)
-                                 || (bw.boneIndex1 == idxBone && bw.weight1 > 0.5f);
-                if (!pertenece) continue;
-                Vector3 localBone = bp.MultiplyPoint3x4(verts[i]);
-                float d2 = localBone.sqrMagnitude;
-                if (d2 > mejorDistSq)
-                {
-                    mejorDistSq = d2;
-                    mejorLocal = localBone;
-                }
-            }
-            return mejorDistSq > 1e-4f ? mejorLocal : Vector3.zero;
-        }
+        Vector3 CalcularOffsetExtremoHueso(Transform hueso) =>
+            EsqueletoPersonaje.CalcularOffsetExtremoHueso(this, hueso);
 
         /// <summary>Cinemática inversa analítica de dos huesos para anclar las manos al saco o a la costura.</summary>
         public static void ResolverIkDosHuesos(

@@ -105,22 +105,41 @@ namespace PortSemblant.Mundo2
             FijarRespuesta(0f, colorTinta, 0f);
         }
 
+        bool renderersRecogidos;
+        bool tieneRespuestaAplicada;
+        float ultIntensidadAplicada = -1f;
+        Color ultColorAplicado;
+        float ultPulsoAplicado = -1f;
+
         /// <summary>
         /// Aplica exactamente la misma respuesta visual a cualquier mancha de la tinta activa,
         /// sea verdadera o falsa, para que quien juega decida qué rastro seguir.
         /// </summary>
         public void FijarRespuesta(float intensidad, Color color, float pulso)
         {
-            intensidadActual = Mathf.Clamp01(intensidad);
+            float nuevaInt = Mathf.Clamp01(intensidad);
+            if (tieneRespuestaAplicada &&
+                Mathf.Abs(nuevaInt - ultIntensidadAplicada) < 0.001f &&
+                Mathf.Abs(pulso - ultPulsoAplicado) < 0.001f &&
+                color == ultColorAplicado)
+                return;
+
+            tieneRespuestaAplicada = true;
+            ultIntensidadAplicada = nuevaInt;
+            ultColorAplicado = color;
+            ultPulsoAplicado = pulso;
+
+            intensidadActual = nuevaInt;
             bool activa = intensidadActual > 0.04f;
 
-            if (soloVisibleAlResponder && visualOculto)
+            if (soloVisibleAlResponder && visualOculto && visualOculto.activeSelf != activa)
                 visualOculto.SetActive(activa);
 
             if (aroRespuesta)
             {
                 GuardarEscalaAro();
-                aroRespuesta.gameObject.SetActive(activa);
+                if (aroRespuesta.gameObject.activeSelf != activa)
+                    aroRespuesta.gameObject.SetActive(activa);
                 if (activa)
                 {
                     float esc = Mathf.Lerp(0.86f, 1.12f, intensidadActual) * (1f + pulso * 0.06f);
@@ -128,8 +147,9 @@ namespace PortSemblant.Mundo2
                 }
             }
 
-            if (renderersTinte == null || renderersTinte.Length == 0) RecogerRenderers();
-            if (renderersTinte == null) return;
+            if (!renderersRecogidos && (renderersTinte == null || renderersTinte.Length == 0))
+                RecogerRenderers();
+            if (renderersTinte == null || renderersTinte.Length == 0) return;
 
             bloque ??= new MaterialPropertyBlock();
             Vector4 tinte = activa
@@ -150,10 +170,11 @@ namespace PortSemblant.Mundo2
 
         void AplicarEstadoInicial()
         {
+            tieneRespuestaAplicada = false;
             intensidadActual = 0f;
-            if (soloVisibleAlResponder && visualOculto)
+            if (soloVisibleAlResponder && visualOculto && visualOculto.activeSelf)
                 visualOculto.SetActive(false);
-            if (aroRespuesta)
+            if (aroRespuesta && aroRespuesta.gameObject.activeSelf)
                 aroRespuesta.gameObject.SetActive(false);
             FijarRespuesta(0f, colorTinta, 0f);
         }
@@ -167,6 +188,7 @@ namespace PortSemblant.Mundo2
 
         void RecogerRenderers()
         {
+            renderersRecogidos = true;
             if (renderersTinte != null && renderersTinte.Length > 0) return;
             var lista = new List<Renderer>();
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))

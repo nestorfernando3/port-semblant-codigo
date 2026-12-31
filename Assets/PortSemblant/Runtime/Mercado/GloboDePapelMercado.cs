@@ -231,6 +231,11 @@ namespace PortSemblant.Mercado
             ocultoPorInterfaz = ocultarPorMenuOCuadro;
             if (!rectLienzo) return;
 
+            bool hayActivo = false;
+            for (int i = 0; i < ranuras.Length; i++)
+                if (ranuras[i] != null && ranuras[i].Activo) { hayActivo = true; break; }
+            if (!hayActivo) return;
+
             Vector2 tamLienzo = rectLienzo.rect.size;
             if (tamLienzo.x < 10f || tamLienzo.y < 10f) tamLienzo = new Vector2(1920f, 1080f);
             float medioAncho = tamLienzo.x * 0.5f;

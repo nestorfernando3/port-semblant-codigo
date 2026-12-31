@@ -110,6 +110,7 @@ namespace PortSemblant.Edicion.Mundos
             AsegurarHuecoVendedorEnToldos(raizMercado);
 
             ConstruirBarandillaHuecoRio(raizMercado, mo, mallas);
+            OptimizadorEscenas46.LimpiarLotesSobrantes(OptimizadorEscenas46.CarpetaLotes + "Mercado/", "Oficio_Lote", indiceLoteGlobal);
         }
 
         // =========================================================================
@@ -942,9 +943,11 @@ namespace PortSemblant.Edicion.Mundos
                     };
                 }
 
+                string dirLotesOficio = OptimizadorEscenas46.CarpetaLotes + "Mercado/";
+                Directory.CreateDirectory(dirLotesOficio);
                 string nombreMalla = $"Oficio_Lote_{indiceLoteGlobal:D2}";
                 indiceLoteGlobal++;
-                string rutaMalla = CarpetaMallas + nombreMalla + ".asset";
+                string rutaMalla = dirLotesOficio + nombreMalla + ".asset";
                 Mesh malla = AssetDatabase.LoadAssetAtPath<Mesh>(rutaMalla);
                 if (!malla)
                 {
@@ -958,6 +961,7 @@ namespace PortSemblant.Edicion.Mundos
 
                 malla.indexFormat = totalVerts > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
                 malla.CombineMeshes(combines, mergeSubMeshes: true, useMatrices: true, hasLightmapData: false);
+                malla.tangents = null; // Ningún shader del juego las usa.
                 malla.RecalculateBounds();
                 EditorUtility.SetDirty(malla);
 
@@ -1213,6 +1217,8 @@ namespace PortSemblant.Edicion.Mundos
         static Mesh AsegurarMallaAficheCuadricula()
         {
             const string ruta = CarpetaMallas + "Afiche_Cuadricula.asset";
+            Mesh existentePrevio = AssetDatabase.LoadAssetAtPath<Mesh>(ruta);
+            if (existentePrevio && existentePrevio.vertexCount > 0) return existentePrevio;
             const int cols = 16;
             const int filas = 6;
             var verts = new Vector3[(cols + 1) * (filas + 1)];
@@ -1287,7 +1293,7 @@ namespace PortSemblant.Edicion.Mundos
                 BaldeClaro = MaterialGrisallaConBrillo("Mat_Oficio_BaldeClaro", 0.97f, 0.96f, 3, colorPropio: new Color(0.86f, 0.64f, 0.14f, 0.90f)),
                 RedOscura = MaterialGrisalla("Mat_Oficio_RedOscura", 0.22f, 1),
                 CharcoBrillo = MaterialGrisalla("Mat_Oficio_CharcoBrillo", 0.97f, 0, deriva: 0.14f, colorPropio: new Color(0.68f, 0.90f, 0.94f, 0.76f)),
-                CharcoBorde = MaterialGrisalla("Mat_Oficio_CharcoBorde", 0.14f, 3),
+                CharcoBorde = m.Tinta,
                 AceiteOscuro = MaterialGrisalla("Mat_Oficio_AceiteOscuro", 0.15f, 1, deriva: 0.18f, colorPropio: new Color(0.45f, 0.28f, 0.08f, 0.85f)),
                 BrasaFuego = MaterialGrisalla("Mat_Oficio_BrasaFuego", 0.98f, 0, deriva: 0.16f, colorPropio: new Color(0.98f, 0.54f, 0.14f, 0.94f)),
                 HieloBrillante = MaterialGrisallaConBrillo("Mat_Oficio_HieloBrillante", 0.98f, 0.98f, 3, colorPropio: new Color(0.42f, 0.75f, 0.97f, 0.90f)),

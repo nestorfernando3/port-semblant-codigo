@@ -205,17 +205,17 @@ namespace PortSemblant.Edicion.Mundos
 
         // ---- Piezas del Muelle ----
 
-        public static Transform Barco(Transform padre, Vector3 posLocal, float giroY, bool proyectarSombra = true) =>
-            InstanciarPrefab("Muelle_Barco", padre, posLocal, giroY, proyectarSombra: proyectarSombra);
+        public static Transform Barco(Transform padre, Vector3 posLocal, float giroY, bool proyectarSombra = true, bool conColision = false) =>
+            InstanciarPrefab("Muelle_Barco", padre, posLocal, giroY, conColision: conColision, proyectarSombra: proyectarSombra);
 
-        public static Transform Almacen(Transform padre, Vector3 posLocal, float giroY) =>
-            InstanciarPrefab("Muelle_Almacen", padre, posLocal, giroY);
+        public static Transform Almacen(Transform padre, Vector3 posLocal, float giroY, bool conColision = true, bool proyectarSombra = true) =>
+            InstanciarPrefab("Muelle_Almacen", padre, posLocal, giroY, conColision: conColision, proyectarSombra: proyectarSombra);
 
         public static Transform Bolardo(Transform padre, Vector3 posLocal, float giroY = 0f) =>
             InstanciarPrefab("Muelle_Bolardo", padre, posLocal, giroY);
 
-        public static Transform Pilote(Transform padre, Vector3 posLocal, float giroY = 0f, bool conColision = true) =>
-            InstanciarPrefab("Muelle_Pilote", padre, posLocal, giroY, conColision: conColision);
+        public static Transform Pilote(Transform padre, Vector3 posLocal, float giroY = 0f, bool conColision = true, bool proyectarSombra = true) =>
+            InstanciarPrefab("Muelle_Pilote", padre, posLocal, giroY, conColision: conColision, proyectarSombra: proyectarSombra);
 
         public static Transform TablonesEmbarcadero(Transform padre, Vector3 posLocal, string nombreObjeto) =>
             InstanciarPrefab("Muelle_Tablones", padre, posLocal, 0f, nombreObjeto);
@@ -224,7 +224,7 @@ namespace PortSemblant.Edicion.Mundos
             InstanciarPrefab("Muelle_Cajas", padre, posLocal, giroY, conColision: conColision);
 
         public static Transform Red(Transform padre, Vector3 posLocal, float giroY = 0f, string nombreObjeto = null) =>
-            InstanciarPrefab("Muelle_Red", padre, posLocal, giroY, nombreObjeto, conColision: false);
+            InstanciarPrefab("Muelle_Red", padre, posLocal, giroY, nombreObjeto, conColision: false, proyectarSombra: false);
 
         public static Transform Farol(Transform padre, Vector3 posLocal, float giroY = 0f, bool conColision = true) =>
             InstanciarPrefab("Muelle_Farol", padre, posLocal, giroY, conColision: conColision);
@@ -292,6 +292,7 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Pieza(PrimitiveType.Cylinder, "Cuerpo", c, new Vector3(0f, 0.27f, 0f), new Vector3(0.68f, 0.27f, 0.68f), madera, conColision);
             MaterialesBase.Pieza(PrimitiveType.Cylinder, "Zuncho", c, new Vector3(0f, 0.27f, 0f), new Vector3(0.72f, 0.04f, 0.72f), maderaOsc, false);
             MaterialesBase.Pieza(PrimitiveType.Cylinder, "Borde", c, new Vector3(0f, 0.54f, 0f), new Vector3(0.76f, 0.045f, 0.76f), cuerda, false);
+            OptimizadorEscenas46.ApagarSombraEn(c);
 
             if (!string.IsNullOrEmpty(prefabPescado))
                 Pescado(c, prefabPescado, new Vector3(0f, 0.52f, 0f), 18f);
@@ -308,10 +309,8 @@ namespace PortSemblant.Edicion.Mundos
             Transform g = MaterialesBase.Contenedor("Pila de hielo", padre);
             g.localPosition = posLocal;
             g.localRotation = Quaternion.Euler(0f, giroY, 0f);
-            MaterialesBase.Caja("TarimaHielo", g, 0f, 0.06f, 0f, 1.05f, 0.12f, 0.85f, maderaOsc, false);
-            MaterialesBase.Caja("BloqueA", g, -0.22f, 0.30f, -0.05f, 0.46f, 0.36f, 0.44f, hielo, false).localRotation = Quaternion.Euler(4f, 12f, -6f);
-            MaterialesBase.Caja("BloqueB", g, 0.24f, 0.27f, 0.08f, 0.42f, 0.30f, 0.40f, hielo, false).localRotation = Quaternion.Euler(-5f, -18f, 8f);
-            MaterialesBase.Caja("BloqueC", g, 0.02f, 0.58f, -0.02f, 0.38f, 0.32f, 0.36f, hielo, false).localRotation = Quaternion.Euler(8f, 26f, -12f);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("TarimaHielo", g, 0f, 0.06f, 0f, 1.05f, 0.12f, 0.85f, maderaOsc, false));
+            OptimizadorEscenas46.PiezaMalla("BloquesHielo", g, OptimizadorEscenas46.MallaBloquesDeHielo(), Vector3.zero, Vector3.one, hielo, proyectarSombra: false);
             return g;
         }
 
@@ -323,14 +322,7 @@ namespace PortSemblant.Edicion.Mundos
             Transform s = MaterialesBase.Contenedor("Rollo de soga", padre);
             s.localPosition = posLocal;
             s.localRotation = Quaternion.Euler(0f, giroY, 0f);
-            for (int i = 0; i < 3; i++)
-            {
-                float r = 0.54f - i * 0.08f;
-                Transform aro = MaterialesBase.Pieza(PrimitiveType.Cylinder, "Vuelta_" + i, s,
-                    new Vector3(i * 0.02f, 0.045f + i * 0.07f, -i * 0.015f),
-                    new Vector3(r, 0.038f, r), cuerda, false);
-                aro.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-            }
+            OptimizadorEscenas46.PiezaMalla("VueltasSoga", s, OptimizadorEscenas46.MallaRolloDeSoga(), Vector3.zero, Vector3.one, cuerda, proyectarSombra: false);
             return s;
         }
 
@@ -347,6 +339,7 @@ namespace PortSemblant.Edicion.Mundos
             alaD.localRotation = Quaternion.Euler(0f, 0f, -24f);
             MaterialesBase.Caja("PuntaIzq", g, -0.45f, 0.15f, 0f, 0.12f, 0.03f, 0.12f, m.Tinta, false).localRotation = Quaternion.Euler(0f, 0f, 14f);
             MaterialesBase.Caja("PuntaDer", g, 0.45f, 0.15f, 0f, 0.12f, 0.03f, 0.12f, m.Tinta, false).localRotation = Quaternion.Euler(0f, 0f, -14f);
+            OptimizadorEscenas46.ApagarSombraEn(g);
         }
 
         /// <summary>Pared iluminada del prólogo con el cartel impreso de la figura de círculo cerrado.</summary>
@@ -369,7 +362,7 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("MarcoIzq", raiz, -1.75f, 2.0f, 0.20f, 0.18f, 4.2f, 0.48f, hierro, false);
             MaterialesBase.Caja("MarcoDer", raiz, 1.75f, 2.0f, 0.20f, 0.18f, 4.2f, 0.48f, hierro, false);
             MaterialesBase.Caja("AleroFarol", raiz, 0f, 4.08f, -0.15f, 3.7f, 0.18f, 1.15f, hierro, false);
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "FarolPrologo", raiz, new Vector3(0f, 3.82f, -0.45f), new Vector3(0.32f, 0.36f, 0.32f), m.Papel, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Pieza(PrimitiveType.Sphere, "FarolPrologo", raiz, new Vector3(0f, 3.82f, -0.45f), new Vector3(0.32f, 0.36f, 0.32f), m.Papel, false));
             Farol(raiz, new Vector3(-2.18f, 0f, -0.35f), 58f, conColision: false);
 
             // Cartel impreso de Le Catalogue mirando hacia -Z (hacia la figura que llega por el embarcadero).
@@ -389,20 +382,35 @@ namespace PortSemblant.Edicion.Mundos
             if (!shader) return;
 
             var m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!m)
+            bool nuevo = !m;
+            if (nuevo)
             {
                 m = new Material(shader);
                 AssetDatabase.CreateAsset(m, ruta);
             }
-            m.shader = shader;
-            m.SetFloat("_Valor", valor);
-            m.SetFloat("_Deriva", deriva);
-            m.SetFloat("_Pigmento", pigmento);
-            m.SetColor("_ColorPropio", propio ?? new Color(1f, 1f, 1f, 0f));
-            m.SetVector("_Franjas", franjas);
-            m.SetFloat("_SoloConColor", 0f);
-            m.enableInstancing = true;
-            EditorUtility.SetDirty(m);
+            Color cp = propio ?? new Color(1f, 1f, 1f, 0f);
+            Vector4 fr = new(franjas.x, franjas.y, 0f, 0f);
+            bool cambio = nuevo
+                || m.shader != shader
+                || Mathf.Abs(m.GetFloat("_Valor") - valor) > 1e-4f
+                || Mathf.Abs(m.GetFloat("_Deriva") - deriva) > 1e-4f
+                || Mathf.Abs(m.GetFloat("_Pigmento") - pigmento) > 1e-4f
+                || (Vector4)(m.GetColor("_ColorPropio") - cp) != Vector4.zero
+                || (m.GetVector("_Franjas") - fr).sqrMagnitude > 1e-6f
+                || Mathf.Abs(m.GetFloat("_SoloConColor")) > 1e-4f
+                || !m.enableInstancing;
+            if (cambio)
+            {
+                m.shader = shader;
+                m.SetFloat("_Valor", valor);
+                m.SetFloat("_Deriva", deriva);
+                m.SetFloat("_Pigmento", pigmento);
+                m.SetColor("_ColorPropio", cp);
+                m.SetVector("_Franjas", fr);
+                m.SetFloat("_SoloConColor", 0f);
+                m.enableInstancing = true;
+                EditorUtility.SetDirty(m);
+            }
             cacheMateriales[nombre] = m;
         }
     }

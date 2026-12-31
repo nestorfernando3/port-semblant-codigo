@@ -77,6 +77,9 @@ namespace PortSemblant.Juego
             ActualizarHojasContinuo(0f);
         }
 
+        bool fundidoReducidoAplicado;
+        bool visorCuadroBuscado;
+
         /// <summary>Avanza el ciclo de la prensa de forma determinista para pruebas y capturas.</summary>
         public void AvanzarTiempo(float dt)
         {
@@ -90,6 +93,7 @@ namespace PortSemblant.Juego
                     estabaEnReducido = true;
                     temporizadorPaso = 0f;
                     progresoFundido = 0f;
+                    fundidoReducidoAplicado = false;
                     ColocarHojasEnPasoReducido();
                 }
 
@@ -100,6 +104,7 @@ namespace PortSemblant.Juego
                     temporizadorPaso -= periodoPasoReducido;
                     pasoActual++;
                     progresoFundido = 0f;
+                    fundidoReducidoAplicado = false;
                     avanzoPaso = true;
                     if (rodilloSuperior) rodilloSuperior.Rotate(30f, 0f, 0f, Space.Self);
                     if (rodilloInferior) rodilloInferior.Rotate(-34f, 0f, 0f, Space.Self);
@@ -107,9 +112,14 @@ namespace PortSemblant.Juego
                     ColocarHojasEnPasoReducido();
                 }
 
-                float dtFundido = avanzoPaso ? Mathf.Min(dt, temporizadorPaso) : dt;
-                progresoFundido = Mathf.MoveTowards(progresoFundido, 1f, dtFundido / Mathf.Max(0.05f, duracionFundidoReducido));
-                AplicarFundidoHojaCaida(progresoFundido);
+                if (!fundidoReducidoAplicado || progresoFundido < 1f)
+                {
+                    float dtFundido = avanzoPaso ? Mathf.Min(dt, temporizadorPaso) : dt;
+                    progresoFundido = Mathf.MoveTowards(progresoFundido, 1f, dtFundido / Mathf.Max(0.05f, duracionFundidoReducido));
+                    AplicarFundidoHojaCaida(progresoFundido);
+                    if (progresoFundido >= 1f)
+                        fundidoReducidoAplicado = true;
+                }
                 return;
             }
 
@@ -223,7 +233,11 @@ namespace PortSemblant.Juego
             if (renderersHojas == null || indice < 0 || indice >= renderersHojas.Length) return;
             Renderer r = renderersHojas[indice];
             if (!r) return;
-            if (!visorCuadro) visorCuadro = FindAnyObjectByType<CuadroDelJugadorEnVenta>();
+            if (!visorCuadro && !visorCuadroBuscado)
+            {
+                visorCuadroBuscado = true;
+                visorCuadro = FindAnyObjectByType<CuadroDelJugadorEnVenta>();
+            }
             if (visorCuadro)
                 visorCuadro.FijarDoblezYOpacidad(r, doblez, opacidad);
         }

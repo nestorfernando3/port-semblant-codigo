@@ -82,7 +82,7 @@ namespace PortSemblant.Juego
         public List<string> hallazgosMercado = new();
         public List<EstadoDeBarrioGuardado> estadosDeBarrio = new();
 
-        public void NormalizarListas()
+        public void AsegurarListas()
         {
             signosRehechos ??= new List<SignoGuardado>();
             mundosVisitados ??= new List<string>();
@@ -93,6 +93,11 @@ namespace PortSemblant.Juego
             pizarrasVolteadas ??= new List<string>();
             hallazgosMercado ??= new List<string>();
             estadosDeBarrio ??= new List<EstadoDeBarrioGuardado>();
+        }
+
+        public void NormalizarListas()
+        {
+            AsegurarListas();
 
             DeduplicarSignosRehechos(signosRehechos);
             DeduplicarManchasPorMundo(manchasPorMundo);
@@ -205,7 +210,7 @@ namespace PortSemblant.Juego
 
         public SignoGuardado BuscarSignoRehecho(string idMundo, string idSigno)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idSigno)) return null;
             for (int i = signosRehechos.Count - 1; i >= 0; i--)
             {
@@ -222,7 +227,7 @@ namespace PortSemblant.Juego
 
         public void RegistrarSignoRehecho(SignoGuardado guardado)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (guardado == null || string.IsNullOrWhiteSpace(guardado.idSigno)) return;
             string mundo = guardado.idMundo ?? string.Empty;
             int indice = -1;
@@ -249,7 +254,7 @@ namespace PortSemblant.Juego
 
         public void RegistrarManchaDeMundo(string idMundo, int ordenMundo, Color pigmento)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idMundo)) return;
             tienePigmentoFigura = true;
             pigmentoFigura = pigmento;
@@ -274,7 +279,7 @@ namespace PortSemblant.Juego
 
         public bool BuscarManchaDeMundo(string idMundo, out Color pigmento)
         {
-            NormalizarListas();
+            AsegurarListas();
             for (int i = 0; i < manchasPorMundo.Count; i++)
             {
                 if (manchasPorMundo[i] != null && manchasPorMundo[i].idMundo == idMundo)
@@ -289,7 +294,7 @@ namespace PortSemblant.Juego
 
         public bool RegistrarMundoVisitado(string idMundo)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idMundo) || mundosVisitados.Contains(idMundo)) return false;
             mundosVisitados.Add(idMundo);
             return true;
@@ -297,13 +302,13 @@ namespace PortSemblant.Juego
 
         public bool EstaMundoVisitado(string idMundo)
         {
-            NormalizarListas();
+            AsegurarListas();
             return !string.IsNullOrWhiteSpace(idMundo) && mundosVisitados.Contains(idMundo);
         }
 
         public bool RegistrarMundoCompletado(string idMundo)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idMundo) || mundosCompletados.Contains(idMundo)) return false;
             mundosCompletados.Add(idMundo);
             RegistrarMundoVisitado(idMundo);
@@ -312,13 +317,13 @@ namespace PortSemblant.Juego
 
         public bool EstaMundoCompletado(string idMundo)
         {
-            NormalizarListas();
+            AsegurarListas();
             return !string.IsNullOrWhiteSpace(idMundo) && mundosCompletados.Contains(idMundo);
         }
 
         public bool RegistrarSalidaHeredada(string idMundo)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idMundo) || salidasHeredadasAbiertas.Contains(idMundo)) return false;
             salidasHeredadasAbiertas.Add(idMundo);
             return true;
@@ -326,13 +331,13 @@ namespace PortSemblant.Juego
 
         public bool TieneSalidaHeredada(string idMundo)
         {
-            NormalizarListas();
+            AsegurarListas();
             return !string.IsNullOrWhiteSpace(idMundo) && salidasHeredadasAbiertas.Contains(idMundo);
         }
 
         public bool RegistrarCharlaOida(string idCharla)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idCharla) || charlasOidas.Contains(idCharla)) return false;
             charlasOidas.Add(idCharla);
             return true;
@@ -340,13 +345,13 @@ namespace PortSemblant.Juego
 
         public bool CharlaEstaOida(string idCharla)
         {
-            NormalizarListas();
+            AsegurarListas();
             return !string.IsNullOrWhiteSpace(idCharla) && charlasOidas.Contains(idCharla);
         }
 
         public bool RegistrarPizarraVolteada(string idSigno)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idSigno) || pizarrasVolteadas.Contains(idSigno)) return false;
             pizarrasVolteadas.Add(idSigno);
             return true;
@@ -354,13 +359,13 @@ namespace PortSemblant.Juego
 
         public bool PizarraEstaVolteada(string idSigno)
         {
-            NormalizarListas();
+            AsegurarListas();
             return !string.IsNullOrWhiteSpace(idSigno) && pizarrasVolteadas.Contains(idSigno);
         }
 
         public bool RegistrarHallazgoMercado(string idHallazgo)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idHallazgo) || hallazgosMercado.Contains(idHallazgo)) return false;
             hallazgosMercado.Add(idHallazgo);
             return true;
@@ -368,19 +373,19 @@ namespace PortSemblant.Juego
 
         public bool HallazgoEstaEncontrado(string idHallazgo)
         {
-            NormalizarListas();
+            AsegurarListas();
             return !string.IsNullOrWhiteSpace(idHallazgo) && hallazgosMercado.Contains(idHallazgo);
         }
 
         public int ContarHallazgosMercado()
         {
-            NormalizarListas();
+            AsegurarListas();
             return hallazgosMercado.Count;
         }
 
         public EstadoDeBarrioGuardado BuscarEstadoBarrio(string idMundo)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idMundo)) return null;
             for (int i = 0; i < estadosDeBarrio.Count; i++)
             {
@@ -393,7 +398,7 @@ namespace PortSemblant.Juego
 
         public EstadoDeBarrioGuardado GuardarEstadoBarrio(string idMundo, int semilla, string datosJson, int versionEstado = 1)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idMundo)) return null;
 
             EstadoDeBarrioGuardado existente = BuscarEstadoBarrio(idMundo);
@@ -473,22 +478,41 @@ namespace PortSemblant.Juego
 
         public void BorrarEstadoBarrio(string idMundo)
         {
-            NormalizarListas();
+            AsegurarListas();
             if (string.IsNullOrWhiteSpace(idMundo)) return;
-            estadosDeBarrio.RemoveAll(e => e == null || string.Equals(e.idMundo, idMundo, StringComparison.Ordinal));
+            for (int i = estadosDeBarrio.Count - 1; i >= 0; i--)
+                if (estadosDeBarrio[i] == null || string.Equals(estadosDeBarrio[i].idMundo, idMundo, StringComparison.Ordinal))
+                    estadosDeBarrio.RemoveAt(i);
         }
 
         /// <summary>Cuenta cuántos mundos distintos han aportado ya su 0,2 de definición (por clave o por salida).</summary>
         public int ContarMundosConAvance()
         {
-            NormalizarListas();
-            var unicos = new HashSet<string>(StringComparer.Ordinal);
+            AsegurarListas();
+            int total = 0;
             for (int i = 0; i < mundosCompletados.Count; i++)
-                if (!string.IsNullOrWhiteSpace(mundosCompletados[i])) unicos.Add(mundosCompletados[i]);
+            {
+                string id = mundosCompletados[i];
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                bool repetido = false;
+                for (int j = 0; j < i; j++)
+                    if (string.Equals(mundosCompletados[j], id, StringComparison.Ordinal)) { repetido = true; break; }
+                if (!repetido) total++;
+            }
             for (int i = 0; i < manchasPorMundo.Count; i++)
-                if (manchasPorMundo[i] != null && !string.IsNullOrWhiteSpace(manchasPorMundo[i].idMundo))
-                    unicos.Add(manchasPorMundo[i].idMundo);
-            return unicos.Count;
+            {
+                ManchaDeMundoGuardada m = manchasPorMundo[i];
+                if (m == null || string.IsNullOrWhiteSpace(m.idMundo)) continue;
+                string id = m.idMundo;
+                bool yaContado = false;
+                for (int j = 0; j < mundosCompletados.Count; j++)
+                    if (string.Equals(mundosCompletados[j], id, StringComparison.Ordinal)) { yaContado = true; break; }
+                if (yaContado) continue;
+                for (int j = 0; j < i; j++)
+                    if (manchasPorMundo[j] != null && string.Equals(manchasPorMundo[j].idMundo, id, StringComparison.Ordinal)) { yaContado = true; break; }
+                if (!yaContado) total++;
+            }
+            return total;
         }
 
         public DatosDeProgreso Clonar()
@@ -532,15 +556,78 @@ namespace PortSemblant.Juego
             }
         }
 
+        string cacheRutaValida;
+        bool cacheTieneArchivo;
+        long cacheTicksArchivo;
+        long cacheLargoArchivo;
+        bool cacheTieneRespaldo;
+        long cacheTicksRespaldo;
+        long cacheLargoRespaldo;
+        bool cacheEsValido;
+
         public string RutaRespaldo => RutaArchivo + ".bak";
         public bool ExisteGuardado => File.Exists(RutaArchivo) || File.Exists(RutaRespaldo);
-        public bool ExisteGuardadoValido => IntentarCargar(out _, registrarAviso: false);
+        public bool ExisteGuardadoValido => ComprobarGuardadoValidoConCache();
         public bool ExisteGuardadoIlegible => ExisteGuardado && !ExisteGuardadoValido;
         public bool ExistePrimerCuadro => File.Exists(RutaPrimerCuadro);
         public int GeneracionReinicio { get; private set; }
 
+        bool ComprobarGuardadoValidoConCache()
+        {
+            string ruta = RutaArchivo;
+            string respaldo = ruta + ".bak";
+            bool existeA = File.Exists(ruta);
+            bool existeB = File.Exists(respaldo);
+            if (!existeA && !existeB)
+            {
+                cacheRutaValida = null;
+                cacheEsValido = false;
+                return false;
+            }
+
+            long ticksA = existeA ? File.GetLastWriteTimeUtc(ruta).Ticks : 0L;
+            long largoA = existeA ? new FileInfo(ruta).Length : -1L;
+            long ticksB = existeB ? File.GetLastWriteTimeUtc(respaldo).Ticks : 0L;
+            long largoB = existeB ? new FileInfo(respaldo).Length : -1L;
+
+            if (cacheEsValido
+                && string.Equals(cacheRutaValida, ruta, StringComparison.Ordinal)
+                && cacheTieneArchivo == existeA && cacheTicksArchivo == ticksA && cacheLargoArchivo == largoA
+                && cacheTieneRespaldo == existeB && cacheTicksRespaldo == ticksB && cacheLargoRespaldo == largoB
+                && ((existeA && EsArchivoLegible(ruta)) || (existeB && EsArchivoLegible(respaldo))))
+            {
+                return true;
+            }
+
+            bool valido = IntentarCargar(out _, registrarAviso: false);
+            cacheRutaValida = ruta;
+            cacheTieneArchivo = existeA;
+            cacheTicksArchivo = ticksA;
+            cacheLargoArchivo = largoA;
+            cacheTieneRespaldo = existeB;
+            cacheTicksRespaldo = ticksB;
+            cacheLargoRespaldo = largoB;
+            cacheEsValido = valido;
+            return valido;
+        }
+
+        static bool EsArchivoLegible(string ruta)
+        {
+            try
+            {
+                using (File.Open(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public void Guardar(DatosDeProgreso datos)
         {
+            cacheRutaValida = null;
+            cacheEsValido = false;
             if (datos == null) return;
             datos.NormalizarListas();
             string ruta = RutaArchivo;
@@ -697,6 +784,8 @@ namespace PortSemblant.Juego
 
         public bool ApartarGuardadoIlegible(out string rutaPrincipalApartada, out string rutaRespaldoApartada)
         {
+            cacheRutaValida = null;
+            cacheEsValido = false;
             GeneracionReinicio++;
             rutaPrincipalApartada = null;
             rutaRespaldoApartada = null;
@@ -735,6 +824,8 @@ namespace PortSemblant.Juego
 
         public void Borrar()
         {
+            cacheRutaValida = null;
+            cacheEsValido = false;
             GeneracionReinicio++;
             string ruta = RutaArchivo;
             IntentarBorrarArchivo(ruta);

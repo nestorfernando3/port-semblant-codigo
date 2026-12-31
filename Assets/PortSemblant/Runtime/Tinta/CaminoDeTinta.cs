@@ -50,6 +50,14 @@ namespace PortSemblant
         float cercaniaActual;
         float atenuacionVista = 1f;
         int huellaPuntos;
+        int frameUltimaHuella = -1;
+        float semillaVetaCache = -1f;
+        Vector3 baseAbajoCache;
+        Vector3 llegadaAbajoCache;
+        bool tieneCacheAbajo;
+        Vector3 baseArribaCache;
+        Vector3 llegadaArribaCache;
+        bool tieneCacheArriba;
 
         public static IReadOnlyList<CaminoDeTinta> Activos => activos;
 
@@ -84,6 +92,10 @@ namespace PortSemblant
             llegadaArriba = arriba;
             this.ancho = Mathf.Max(0.18f, ancho);
             huellaPuntos = 0;
+            frameUltimaHuella = -1;
+            semillaVetaCache = -1f;
+            tieneCacheAbajo = false;
+            tieneCacheArriba = false;
             ReconstruirRecorridoYVeta();
         }
 
@@ -117,6 +129,9 @@ namespace PortSemblant
         {
             if (!activos.Contains(this)) activos.Add(this);
             atenuacionVista = 1f;
+            frameUltimaHuella = -1;
+            tieneCacheAbajo = false;
+            tieneCacheArriba = false;
             ReconstruirRecorridoYVeta();
         }
 
@@ -142,6 +157,10 @@ namespace PortSemblant
         {
             ancho = Mathf.Max(0.18f, ancho);
             huellaPuntos = 0;
+            frameUltimaHuella = -1;
+            semillaVetaCache = -1f;
+            tieneCacheAbajo = false;
+            tieneCacheArriba = false;
         }
 
         /// <summary>Evalúa posición en superficie, normal saliente y tangente (hacia arriba) a una distancia s.</summary>
@@ -195,17 +214,53 @@ namespace PortSemblant
         /// <summary>Posición firme en el extremo inferior (arriba=false) o superior (arriba=true).</summary>
         public Vector3 PosicionLlegada(bool arriba)
         {
+            if (!IntentarBaseLlegada(arriba, out Vector3 basePos))
+                return transform.position;
+
+            if (Application.isPlaying)
+            {
+                if (arriba)
+                {
+                    if (tieneCacheArriba && (basePos - baseArribaCache).sqrMagnitude < 1e-6f)
+                        return llegadaArribaCache;
+                    Vector3 ajustada = AjustarASueloFirme(basePos);
+                    baseArribaCache = basePos;
+                    llegadaArribaCache = ajustada;
+                    tieneCacheArriba = true;
+                    return ajustada;
+                }
+                else
+                {
+                    if (tieneCacheAbajo && (basePos - baseAbajoCache).sqrMagnitude < 1e-6f)
+                        return llegadaAbajoCache;
+                    Vector3 ajustada = AjustarASueloFirme(basePos);
+                    baseAbajoCache = basePos;
+                    llegadaAbajoCache = ajustada;
+                    tieneCacheAbajo = true;
+                    return ajustada;
+                }
+            }
+            return AjustarASueloFirme(basePos);
+        }
+
+        bool IntentarBaseLlegada(bool arriba, out Vector3 basePos)
+        {
             Transform objetivo = arriba ? llegadaArriba : llegadaAbajo;
-            if (objetivo) return AjustarASueloFirme(objetivo.position);
+            if (objetivo)
+            {
+                basePos = objetivo.position;
+                return true;
+            }
 
             AsegurarMuestras();
             if (muestras.Count > 0)
             {
                 Muestra m = arriba ? muestras[muestras.Count - 1] : muestras[0];
-                Vector3 estimado = m.Posicion + m.Normal * 0.65f;
-                return AjustarASueloFirme(estimado);
+                basePos = m.Posicion + m.Normal * 0.65f;
+                return true;
             }
-            return transform.position;
+            basePos = transform.position;
+            return false;
         }
 
         /// <summary>Comprueba si la figura está al alcance de alguno de los dos extremos del camino.</summary>
@@ -215,8 +270,8 @@ namespace PortSemblant
             distancia = float.PositiveInfinity;
             if (!EsValido) return false;
 
-            float dAbajo = DistanciaAExtremo(posFigura, false, toleranciaVertical);
-            float dArriba = DistanciaAExtremo(posFigura, true, toleranciaVertical);
+            float dAbajo = DistanciaAExtremo(posFigura, false, toleranciaVertical, radioHorizontal);
+            float dArriba = DistanciaAExtremo(posFigura, true, toleranciaVertical, radioHorizontal);
 
             if (dAbajo <= dArriba)
             {
@@ -246,20 +301,41 @@ namespace PortSemblant
         /// <summary>Reconstruye el muestreo interno y la malla visual de la veta de tinta.</summary>
         public void ReconstruirRecorridoYVeta()
         {
+            tieneCacheAbajo = false;
+            tieneCacheArriba = false;
+            frameUltimaHuella = -1;
             ConstruirMuestras();
             ReconstruirMallaVeta();
             AplicarPropiedadesVeta();
         }
 
-        float DistanciaAExtremo(Vector3 posFigura, bool arriba, float toleranciaVertical)
+        float DistanciaAExtremo(Vector3 posFigura, bool arriba, float toleranciaVertical, float radioHorizontal)
         {
-            Vector3 llegada = PosicionLlegada(arriba);
-            Vector3 entradaPared = muestras.Count > 0
-                ? (arriba ? muestras[muestras.Count - 1].Posicion : muestras[0].Posicion)
-                : llegada;
+            float d2 = float.PositiveInfinity;
+            if (muestras.Count > 0)
+            {
+                Vector3 entradaPared = arriba ? muestras[muestras.Count - 1].Posicion : muestras[0].Posicion;
+                d2 = DistanciaPlanoConAltura(posFigura, entradaPared, toleranciaVertical);
+            }
 
-            float d1 = DistanciaPlanoConAltura(posFigura, llegada, toleranciaVertical);
-            float d2 = DistanciaPlanoConAltura(posFigura, entradaPared, toleranciaVertical);
+            float d1 = float.PositiveInfinity;
+            if (IntentarBaseLlegada(arriba, out Vector3 baseLlegada))
+            {
+                // AjustarASueloFirme no altera X ni Z y solo desplaza Y dentro de [-1,36, +0,84].
+                float dx = posFigura.x - baseLlegada.x;
+                float dz = posFigura.z - baseLlegada.z;
+                if (dx * dx + dz * dz <= radioHorizontal * radioHorizontal
+                    && Mathf.Abs(posFigura.y - baseLlegada.y) <= toleranciaVertical + 1.5f)
+                {
+                    Vector3 llegada = PosicionLlegada(arriba);
+                    d1 = DistanciaPlanoConAltura(posFigura, llegada, toleranciaVertical);
+                }
+            }
+            else if (muestras.Count == 0)
+            {
+                d1 = DistanciaPlanoConAltura(posFigura, transform.position, toleranciaVertical);
+            }
+
             return Mathf.Min(d1, d2);
         }
 
@@ -295,12 +371,18 @@ namespace PortSemblant
 
         void AsegurarMuestras()
         {
+            if (Application.isPlaying && muestras.Count > 0 && frameUltimaHuella == Time.frameCount)
+                return;
             int h = CalcularHuella();
             if (h != huellaPuntos || muestras.Count == 0)
             {
                 huellaPuntos = h;
+                tieneCacheAbajo = false;
+                tieneCacheArriba = false;
                 ConstruirMuestras();
             }
+            if (Application.isPlaying)
+                frameUltimaHuella = Time.frameCount;
         }
 
         int CalcularHuella()
@@ -525,8 +607,9 @@ namespace PortSemblant
             renderVeta.GetPropertyBlock(bloqueVeta);
             bloqueVeta.SetColor(IdPigmentoVeta, pigmentoVeta.linear);
             bloqueVeta.SetFloat(IdCercania, cercaniaActual);
-            float semilla = Mathf.Abs((Id?.GetHashCode() ?? 17) % 97) * 0.37f + 1.3f;
-            bloqueVeta.SetFloat(IdSemilla, semilla);
+            if (semillaVetaCache < 0f)
+                semillaVetaCache = Mathf.Abs((Id?.GetHashCode() ?? 17) % 97) * 0.37f + 1.3f;
+            bloqueVeta.SetFloat(IdSemilla, semillaVetaCache);
             float opBase = renderVeta.sharedMaterial && renderVeta.sharedMaterial.HasProperty(IdOpacidad)
                 ? renderVeta.sharedMaterial.GetFloat(IdOpacidad)
                 : OpacidadDefecto;

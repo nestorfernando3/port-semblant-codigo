@@ -67,6 +67,20 @@ namespace PortSemblant
         static readonly float[] CosPierna = CrearTrig(LadosPierna, true);
         static readonly float[] SinPierna = CrearTrig(LadosPierna, false);
         static readonly float[] GrosorPiernaTabla = CrearTablaGrosorPierna();
+        static readonly float[] PesoRespiroFila = CrearTablaPesoRespiro();
+        static readonly float[] TiroReducidoFila = CrearTablaTiro(true);
+        static readonly float[] TiroNormalFila = CrearTablaTiro(false);
+        static readonly float[] CosCol25 = CrearTrigPaso(Columnas, 0.25f, true);
+        static readonly float[] SinCol25 = CrearTrigPaso(Columnas, 0.25f, false);
+        static readonly float[] CosCol18 = CrearTrigPaso(Columnas, 0.18f, true);
+        static readonly float[] SinCol18 = CrearTrigPaso(Columnas, 0.18f, false);
+        static readonly float[] CosCol20 = CrearTrigPaso(Columnas, 0.20f, true);
+        static readonly float[] SinCol20 = CrearTrigPaso(Columnas, 0.20f, false);
+        static readonly float[] CosCol28 = CrearTrigPaso(Columnas, 0.28f, true);
+        static readonly float[] SinCol28 = CrearTrigPaso(Columnas, 0.28f, false);
+        static readonly float[] CombaPiernaTabla = CrearTablaCombaPierna();
+        static readonly float[] PesoSegmentoPierna = CrearTablaPesoSegmentoPierna();
+        static readonly int[] TramoPiernaTabla = CrearTablaTramoPierna();
 
         static float[] CrearTrig(int lados, bool coseno)
         {
@@ -79,11 +93,77 @@ namespace PortSemblant
             return r;
         }
 
+        static float[] CrearTrigPaso(int cols, float paso, bool coseno)
+        {
+            var r = new float[cols + 1];
+            for (int i = 0; i <= cols; i++)
+                r[i] = coseno ? Mathf.Cos(i * paso) : Mathf.Sin(i * paso);
+            return r;
+        }
+
+        static float[] CrearTablaPesoRespiro()
+        {
+            var r = new float[Filas];
+            for (int j = 0; j < Filas; j++)
+                r[j] = (j is >= 3 and <= 8) ? Mathf.Sin((j - 2) / 7f * Mathf.PI) : 0f;
+            return r;
+        }
+
+        static float[] CrearTablaTiro(bool reducir)
+        {
+            var r = new float[Filas];
+            for (int j = FilasFijas; j < Filas; j++)
+            {
+                float s = Mathf.Clamp01((j - FilasFijas + 1) / (float)(Filas - FilasFijas));
+                r[j] = reducir
+                    ? Mathf.Lerp(0.28f, 0.065f, Mathf.Pow(s, 0.55f))
+                    : Mathf.Lerp(0.135f, 0.008f, Mathf.Pow(s, 0.64f));
+            }
+            return r;
+        }
+
         static float[] CrearTablaGrosorPierna()
         {
             var r = new float[AnillosPierna];
             for (int j = 0; j < AnillosPierna; j++)
                 r[j] = GrosorDePierna(j / (float)(AnillosPierna - 1));
+            return r;
+        }
+
+        static float[] CrearTablaCombaPierna()
+        {
+            var r = new float[AnillosPierna];
+            for (int j = 0; j < AnillosPierna; j++)
+            {
+                float t = j / (float)(AnillosPierna - 1);
+                if (t < 0.44f) r[j] = Mathf.Sin((t / 0.44f) * Mathf.PI) * 0.015f;
+                else if (t < 0.86f) r[j] = Mathf.Sin(((t - 0.44f) / 0.42f) * Mathf.PI) * -0.018f;
+                else r[j] = 0f;
+            }
+            return r;
+        }
+
+        static float[] CrearTablaPesoSegmentoPierna()
+        {
+            var r = new float[AnillosPierna];
+            for (int j = 0; j < AnillosPierna; j++)
+            {
+                float t = j / (float)(AnillosPierna - 1);
+                if (t < 0.44f) r[j] = t / 0.44f;
+                else if (t < 0.86f) r[j] = (t - 0.44f) / 0.42f;
+                else r[j] = Mathf.SmoothStep(0f, 1f, (t - 0.86f) / 0.14f);
+            }
+            return r;
+        }
+
+        static int[] CrearTablaTramoPierna()
+        {
+            var r = new int[AnillosPierna];
+            for (int j = 0; j < AnillosPierna; j++)
+            {
+                float t = j / (float)(AnillosPierna - 1);
+                r[j] = t < 0.44f ? 0 : (t < 0.86f ? 1 : 2);
+            }
             return r;
         }
 
@@ -104,7 +184,19 @@ namespace PortSemblant
         Vector3[] vertPiernas, normPiernas;
         Vector3[][] cintaPos, cintaPrevio, cintaCurva;
         Mesh mallaManto, mallaPiernas;
+        Renderer rendererManto, rendererPiernas;
         MaterialPropertyBlock bloque;
+        readonly Vector3[] cachePosPieQuieto = new Vector3[2];
+        readonly float[] cacheYSueloPieQuieto = new float[2];
+        readonly float[] relojSueloPieQuieto = new float[2];
+        readonly bool[] tieneCacheSueloPieQuieto = new bool[2];
+        readonly Color[] ultPigmentoCinta = new Color[CantidadCintas];
+        readonly float[] ultCargaCinta = new float[CantidadCintas];
+        readonly bool[] bloqueCintaAplicado = new bool[CantidadCintas];
+        float ultCargaTintaCinta = -1f;
+        float ultDibujoCinta = -1f;
+        Vector4 ultDiscoCabezaCinta;
+        float ultAnchoEscalaCinta = -1f;
 
         readonly Vector3[] caderas = new Vector3[2], rodillas = new Vector3[2], tobillos = new Vector3[2];
         readonly Vector3[] centrosPierna = new Vector3[AnillosPierna];
@@ -201,12 +293,14 @@ namespace PortSemblant
             normalColapsoMancha = normalSuperficie.sqrMagnitude > 0.001f ? normalSuperficie.normalized : Vector3.forward;
 
             bool mostrar = !ocultoEnMancha;
-            if (manto && manto.TryGetComponent(out Renderer rManto)) rManto.enabled = mostrar;
-            if (piernas && piernas.TryGetComponent(out Renderer rPiernas)) rPiernas.enabled = mostrar;
+            if (!rendererManto && manto) manto.TryGetComponent(out rendererManto);
+            if (!rendererPiernas && piernas) piernas.TryGetComponent(out rendererPiernas);
+            if (rendererManto && rendererManto.enabled != mostrar) rendererManto.enabled = mostrar;
+            if (rendererPiernas && rendererPiernas.enabled != mostrar) rendererPiernas.enabled = mostrar;
             if (cintas != null)
             {
                 for (int i = 0; i < cintas.Length; i++)
-                    if (cintas[i]) cintas[i].enabled = mostrar;
+                    if (cintas[i] && cintas[i].enabled != mostrar) cintas[i].enabled = mostrar;
             }
         }
 
@@ -439,6 +533,8 @@ namespace PortSemblant
             mallaPiernas.bounds = new Bounds(new Vector3(0f, 0.5f, 0f), new Vector3(2.0f, 1.6f, 2.0f));
             manto.sharedMesh = mallaManto;
             piernas.sharedMesh = mallaPiernas;
+            manto.TryGetComponent(out rendererManto);
+            piernas.TryGetComponent(out rendererPiernas);
             vertPiernas = mallaPiernas.vertices;
             normPiernas = mallaPiernas.normals;
 
@@ -473,6 +569,9 @@ namespace PortSemblant
             tieneUltimaHuellaPie[0] = tieneUltimaHuellaPie[1] = false;
             tieneUltimaHuellaGlobal = false;
             huellaPendienteEnPaso[0] = huellaPendienteEnPaso[1] = false;
+            tieneCacheSueloPieQuieto[0] = tieneCacheSueloPieQuieto[1] = false;
+            for (int c = 0; c < CantidadCintas; c++) bloqueCintaAplicado[c] = false;
+            ultAnchoEscalaCinta = -1f;
             if (marcas)
             {
                 marcas.SoltarManchaQuieta();
@@ -537,26 +636,39 @@ namespace PortSemblant
             ActualizarLogicaDeTinta(dt, velInst, reducir);
             MoverPiernas(dt, delta);
 
+            resto = Mathf.Min(resto + dt, 0.1f);
+            bool ejecutaraPaso = resto >= Paso;
+            int filasObjetivo = ejecutaraPaso ? Filas : FilasFijas;
+
             Matrix4x4 mCuerpo = cuerpo.localToWorldMatrix;
             float ampRespiro = reducir ? 0f : respiracionTorso;
-            for (int j = 0; j < Filas; j++)
+            bool aplicarRespiro = Mathf.Abs(ampRespiro) > 0.0001f;
+            for (int j = 0; j < filasObjetivo; j++)
             {
                 // Expansión serena del pecho y hombros al respirar en reposo (desactivada con ReducirMovimiento).
-                float pesoPe = (j is >= 3 and <= 8) ? Mathf.Sin((j - 2) / 7f * Mathf.PI) : 0f;
-                float escRad = 1f + ampRespiro * 0.036f * pesoPe;
-                float alzaY = ampRespiro * 0.012f * pesoPe;
+                float pesoPe = PesoRespiroFila[j];
                 int filaBase = j * (Columnas + 1);
-                for (int i = 0; i <= Columnas; i++)
+                if (aplicarRespiro && pesoPe > 0f)
                 {
-                    int k = filaBase + i;
-                    Vector3 r = reposo[k];
-                    if (pesoPe > 0f && Mathf.Abs(ampRespiro) > 0.0001f)
-                        r = new Vector3(r.x * escRad, r.y + alzaY, r.z * escRad);
-                    objetivo[k] = mCuerpo.MultiplyPoint3x4(r);
+                    float escRad = 1f + ampRespiro * 0.036f * pesoPe;
+                    float alzaY = ampRespiro * 0.012f * pesoPe;
+                    for (int i = 0; i <= Columnas; i++)
+                    {
+                        int k = filaBase + i;
+                        Vector3 r = reposo[k];
+                        objetivo[k] = mCuerpo.MultiplyPoint3x4(new Vector3(r.x * escRad, r.y + alzaY, r.z * escRad));
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i <= Columnas; i++)
+                    {
+                        int k = filaBase + i;
+                        objetivo[k] = mCuerpo.MultiplyPoint3x4(reposo[k]);
+                    }
                 }
             }
 
-            resto = Mathf.Min(resto + dt, 0.1f);
             for (; resto >= Paso; resto -= Paso)
             {
                 PasoDelManto(reducir);
@@ -713,13 +825,28 @@ namespace PortSemblant
                 {
                     huellaPendienteEnPaso[p] = false;
                     Vector3 metaQuieta = baseCentro + transform.right * (lado * 0.072f * esc) + transform.forward * (lado * 0.048f * esc);
-                    float yQuieta = AlturaDeSueloEn(metaQuieta, transform.position.y);
+                    relojSueloPieQuieto[p] += dt;
+                    float yQuieta;
+                    if (tieneCacheSueloPieQuieto[p] &&
+                        relojSueloPieQuieto[p] < 0.40f &&
+                        (metaQuieta - cachePosPieQuieto[p]).sqrMagnitude < 0.0004f)
+                    {
+                        yQuieta = cacheYSueloPieQuieto[p];
+                    }
+                    else
+                    {
+                        yQuieta = AlturaDeSueloEn(metaQuieta, transform.position.y);
+                        cachePosPieQuieto[p] = metaQuieta;
+                        cacheYSueloPieQuieto[p] = yQuieta;
+                        relojSueloPieQuieto[p] = 0f;
+                        tieneCacheSueloPieQuieto[p] = true;
+                    }
                     metaQuieta.y = yQuieta + AlturaTobillo * esc;
 
-                    if (!piePlantado[p] || Vector3.Distance(pieAnclado[p], metaQuieta) > 0.24f * esc)
+                    if (!piePlantado[p] || (pieAnclado[p] - metaQuieta).sqrMagnitude > (0.24f * esc) * (0.24f * esc))
                     {
                         pieAnclado[p] = Vector3.MoveTowards(tobillos[p], metaQuieta, 3.2f * esc * dt);
-                        if (Vector3.Distance(pieAnclado[p], metaQuieta) <= 0.02f * esc)
+                        if ((pieAnclado[p] - metaQuieta).sqrMagnitude <= (0.02f * esc) * (0.02f * esc))
                         {
                             pieAnclado[p] = metaQuieta;
                             piePlantado[p] = true;
@@ -729,6 +856,7 @@ namespace PortSemblant
                     rodillas[p] = Rodilla(caderas[p], ref tobillos[p], transform.forward + transform.right * (lado * 0.14f), esc);
                     continue;
                 }
+                tieneCacheSueloPieQuieto[p] = false;
 
                 // Al arrancar desde quietud, arma solo la próxima pisada tras el primer vuelo (no amontona marcas).
                 if (marchaPrevia < 0.08f)
@@ -893,53 +1021,93 @@ namespace PortSemblant
             float giroLag = reducir ? 0f : velocidadAngularRad;
             float giroCentrifugo = reducir ? 0f : Mathf.Min(Mathf.Abs(velocidadAngularRad) * 0.42f, 2.4f) * esc;
 
-            for (int j = 0; j < Filas; j++)
+            float[] tablaTiro = reducir ? TiroReducidoFila : TiroNormalFila;
+            bool tieneRadialOTang = !reducir && (abanicoSalto > 0.01f || Mathf.Abs(giroLag) > 0.15f);
+            bool tieneColapso = colapsoMancha > 0.001f;
+
+            for (int j = 0; j < FilasFijas; j++)
             {
-                bool fija = j < FilasFijas;
-                float s = Mathf.Clamp01((j - FilasFijas + 1) / (float)(Filas - FilasFijas));
-                float tiro = reducir
-                    ? Mathf.Lerp(0.28f, 0.065f, Mathf.Pow(s, 0.55f))
-                    : Mathf.Lerp(0.135f, 0.008f, Mathf.Pow(s, 0.64f));
-                float ampViento = viento * s * esc;
-                float factorInercia = s * (0.45f + 0.55f * s);
+                int filaBase = j * (Columnas + 1);
                 for (int i = 0; i <= Columnas; i++)
                 {
-                    int k = Indice(i, j);
-                    if (fija) { previo[k] = pos[k] = objetivo[k]; continue; }
+                    int k = filaBase + i;
+                    previo[k] = pos[k] = objetivo[k];
+                }
+            }
+
+            for (int j = FilasFijas; j < Filas; j++)
+            {
+                float s = Mathf.Clamp01((j - FilasFijas + 1) / (float)(Filas - FilasFijas));
+                float tiro = tablaTiro[j];
+                float ampViento = viento * s * esc;
+                float factorInercia = s * (0.45f + 0.55f * s);
+                float baseFx = inerciaHoriz.x * factorInercia;
+                float baseFy = grav + arrastreVertManto * s;
+                float baseFz = inerciaHoriz.z * factorInercia;
+                float empujeRad = (abanicoSalto + giroCentrifugo) * s;
+
+                float sA = 0f, cA = 0f, sB = 0f, cB = 0f, sC = 0f, cC = 0f, sD = 0f, cD = 0f;
+                Vector3 latViento = Vector3.zero, freViento = Vector3.zero;
+                if (ampViento > 0f)
+                {
+                    float a = reloj * 1.18f - j * 0.40f;
+                    float b = reloj * 0.74f - j * 0.26f;
+                    float c = reloj * 1.36f - j * 0.36f;
+                    float d = reloj * 0.92f - j * 0.24f;
+                    sA = Mathf.Sin(a); cA = Mathf.Cos(a);
+                    sB = Mathf.Sin(b); cB = Mathf.Cos(b);
+                    sC = Mathf.Sin(c); cC = Mathf.Cos(c);
+                    sD = Mathf.Sin(d); cD = Mathf.Cos(d);
+                    latViento = lateral * (4.0f * ampViento);
+                    freViento = frente * (3.4f * ampViento);
+                }
+
+                int filaBase = j * (Columnas + 1);
+                for (int i = 0; i <= Columnas; i++)
+                {
+                    int k = filaBase + i;
                     Vector3 p = pos[k];
                     Vector3 v = (p - previo[k]) * amortiguacion;
                     float vm2 = v.sqrMagnitude;
                     if (vm2 > maxVel2) v *= maxVel / Mathf.Sqrt(vm2);
-                    Vector3 fuerza = new(inerciaHoriz.x * factorInercia, grav + arrastreVertManto * s, inerciaHoriz.z * factorInercia);
+                    float fx = baseFx, fy = baseFy, fz = baseFz;
 
-                    if (!reducir && (abanicoSalto > 0.01f || Mathf.Abs(giroLag) > 0.15f))
+                    if (tieneRadialOTang)
                     {
                         float rx = p.x - origen.x, rz = p.z - origen.z;
                         float r2 = rx * rx + rz * rz;
                         if (r2 > 0.0004f)
                         {
-                            float invR = 1f / Mathf.Sqrt(r2);
+                            float r = Mathf.Sqrt(r2);
+                            float invR = 1f / r;
                             float nx = rx * invR, nz = rz * invR;
-                            float empujeRad = (abanicoSalto + giroCentrifugo) * s;
                             // Inercia tangencial al girar: el faldón se queda rezagado dibujando una estela curva.
-                            float tang = -giroLag * Mathf.Min(Mathf.Sqrt(r2), 0.45f) * 3.8f * factorInercia;
-                            fuerza.x += nx * empujeRad + nz * tang;
-                            fuerza.z += nz * empujeRad - nx * tang;
+                            float tang = -giroLag * (r < 0.45f ? r : 0.45f) * 3.8f * factorInercia;
+                            fx += nx * empujeRad + nz * tang;
+                            fz += nz * empujeRad - nx * tang;
                         }
                     }
                     if (ampViento > 0f)
                     {
                         // Conserva 9f6896f: viento lento y continuo que baja por el manto sin temblor nervioso.
-                        float n = Mathf.Sin(reloj * 1.18f + i * 0.25f - j * 0.40f) * 0.30f
-                                + Mathf.Cos(reloj * 0.74f - i * 0.18f - j * 0.26f) * 0.18f;
-                        float m = Mathf.Cos(reloj * 1.36f + i * 0.20f - j * 0.36f) * 0.26f
-                                + Mathf.Sin(reloj * 0.92f + i * 0.28f - j * 0.24f) * 0.16f;
-                        fuerza += (lateral * (n * 4.0f) + frente * (m * 3.4f)) * ampViento;
+                        float n = (sA * CosCol25[i] + cA * SinCol25[i]) * 0.30f
+                                + (cB * CosCol18[i] + sB * SinCol18[i]) * 0.18f;
+                        float m = (cC * CosCol20[i] - sC * SinCol20[i]) * 0.26f
+                                + (sD * CosCol28[i] + cD * SinCol28[i]) * 0.16f;
+                        fx += latViento.x * n + freViento.x * m;
+                        fy += latViento.y * n + freViento.y * m;
+                        fz += latViento.z * n + freViento.z * m;
                     }
                     previo[k] = p;
-                    p += v + fuerza * paso2;
-                    pos[k] = Vector3.LerpUnclamped(p, objetivo[k], tiro);
-                    if (colapsoMancha > 0.001f)
+                    p.x += v.x + fx * paso2;
+                    p.y += v.y + fy * paso2;
+                    p.z += v.z + fz * paso2;
+                    Vector3 obj = objetivo[k];
+                    pos[k] = new Vector3(
+                        p.x + (obj.x - p.x) * tiro,
+                        p.y + (obj.y - p.y) * tiro,
+                        p.z + (obj.z - p.z) * tiro);
+                    if (tieneColapso)
                     {
                         // El manto cae y se derrama hacia el contacto de la veta en la pared.
                         Vector3 plano = p - puntoColapsoMancha;
@@ -1307,7 +1475,7 @@ namespace PortSemblant
                     + frentePie * (Mathf.Lerp(0.165f, 0.105f, alzado) * esc)
                     + Vector3.down * (Mathf.Lerp(0.042f, 0.125f, alzado) * esc);
                 for (int j = 0; j < AnillosPierna; j++)
-                    centrosPierna[j] = PuntoDePierna(p, punta, j / (float)(AnillosPierna - 1), esc, frentePie);
+                    centrosPierna[j] = PuntoDePiernaTabla(p, punta, j, esc, frentePie);
 
                 for (int j = 0; j < AnillosPierna; j++)
                 {
@@ -1318,13 +1486,25 @@ namespace PortSemblant
                     x = x2 < 0.01f ? derPie : x / Mathf.Sqrt(x2);
                     Vector3 z = Vector3.Cross(x, eje);
                     float r = GrosorPiernaTabla[j] * esc;
+                    Vector3 centroLoc = mInvPiernas.MultiplyPoint3x4(centro);
+                    Vector3 xNormLoc = mInvPiernas.MultiplyVector(x);
+                    Vector3 zNormLoc = mInvPiernas.MultiplyVector(z);
+                    Vector3 xRadLoc = xNormLoc * r;
+                    Vector3 zRadLoc = zNormLoc * r;
                     int filaBase = p * porPierna + j * (LadosPierna + 1);
                     for (int i = 0; i <= LadosPierna; i++)
                     {
-                        Vector3 fuera = x * CosPierna[i] + z * SinPierna[i];
+                        float cs = CosPierna[i];
+                        float sn = SinPierna[i];
                         int k = filaBase + i;
-                        vertPiernas[k] = mInvPiernas.MultiplyPoint3x4(centro + fuera * r);
-                        normPiernas[k] = mInvPiernas.MultiplyVector(fuera);
+                        vertPiernas[k] = new Vector3(
+                            centroLoc.x + xRadLoc.x * cs + zRadLoc.x * sn,
+                            centroLoc.y + xRadLoc.y * cs + zRadLoc.y * sn,
+                            centroLoc.z + xRadLoc.z * cs + zRadLoc.z * sn);
+                        normPiernas[k] = new Vector3(
+                            xNormLoc.x * cs + zNormLoc.x * sn,
+                            xNormLoc.y * cs + zNormLoc.y * sn,
+                            xNormLoc.z * cs + zNormLoc.z * sn);
                     }
                 }
             }
@@ -1335,6 +1515,10 @@ namespace PortSemblant
             float radioMaxCurva = (RadioMaximoDesdeOrigen + 0.04f) * esc;
             Vector3 cabezaMundo = cuerpo.TransformPoint(new Vector3(0f, AlturaCabezaLocal, 0.008f));
             Vector4 discoCabeza = new(cabezaMundo.x, cabezaMundo.y, cabezaMundo.z, 0.144f * esc);
+            bool cambioGlobalCinta = Mathf.Abs(cargaDeTinta - ultCargaTintaCinta) > 1e-5f
+                || Mathf.Abs(progresoDibujo - ultDibujoCinta) > 1e-5f
+                || (discoCabeza - ultDiscoCabezaCinta).sqrMagnitude > 1e-10f;
+            bool cambioAnchoCinta = Mathf.Abs(esc - ultAnchoEscalaCinta) > 1e-5f;
 
             for (int c = 0; c < CantidadCintas && cintas != null && c < cintas.Length; c++)
             {
@@ -1344,16 +1528,33 @@ namespace PortSemblant
                 LineRenderer l = cintas[c];
                 if (!l) continue;
                 if (l.positionCount != PuntosCurvaCinta) l.positionCount = PuntosCurvaCinta;
-                l.widthMultiplier = esc;
+                if (cambioAnchoCinta) l.widthMultiplier = esc;
                 l.SetPositions(cintaCurva[c]);
-                bloque.Clear();
-                bloque.SetColor(IdPigmento, pigmentos[c].linear);
-                bloque.SetFloat(IdCarga, carga[c]);
-                bloque.SetFloat(IdCargaTinta, cargaDeTinta);
-                bloque.SetFloat(IdDibujo, progresoDibujo);
-                bloque.SetVector(IdCabezaDisco, discoCabeza);
-                l.SetPropertyBlock(bloque);
+
+                Color pig = pigmentos[c];
+                float crg = carga[c];
+                if (cambioGlobalCinta || !bloqueCintaAplicado[c]
+                    || Mathf.Abs(crg - ultCargaCinta[c]) > 1e-5f
+                    || Mathf.Abs(pig.r - ultPigmentoCinta[c].r) > 1e-4f
+                    || Mathf.Abs(pig.g - ultPigmentoCinta[c].g) > 1e-4f
+                    || Mathf.Abs(pig.b - ultPigmentoCinta[c].b) > 1e-4f)
+                {
+                    ultPigmentoCinta[c] = pig;
+                    ultCargaCinta[c] = crg;
+                    bloqueCintaAplicado[c] = true;
+                    bloque.Clear();
+                    bloque.SetColor(IdPigmento, pig.linear);
+                    bloque.SetFloat(IdCarga, crg);
+                    bloque.SetFloat(IdCargaTinta, cargaDeTinta);
+                    bloque.SetFloat(IdDibujo, progresoDibujo);
+                    bloque.SetVector(IdCabezaDisco, discoCabeza);
+                    l.SetPropertyBlock(bloque);
+                }
             }
+            ultCargaTintaCinta = cargaDeTinta;
+            ultDibujoCinta = progresoDibujo;
+            ultDiscoCabezaCinta = discoCabeza;
+            ultAnchoEscalaCinta = esc;
         }
 
         static void EvaluarCatmullRom(Vector3[] ctrl, Vector3[] destino, Vector3 origen, float radioMax)
@@ -1363,39 +1564,40 @@ namespace PortSemblant
             float r2 = radioMax * radioMax;
             for (int i = 0; i < n - 1; i++)
             {
-                Vector3 p0 = ctrl[Mathf.Max(0, i - 1)];
+                Vector3 p0 = ctrl[i > 0 ? i - 1 : 0];
                 Vector3 p1 = ctrl[i];
                 Vector3 p2 = ctrl[i + 1];
-                Vector3 p3 = ctrl[Mathf.Min(n - 1, i + 2)];
+                Vector3 p3 = ctrl[i + 2 < n ? i + 2 : n - 1];
 
-                for (int s = 0; s < SubdivisionesCurva; s++)
-                {
-                    float t = s / (float)SubdivisionesCurva;
-                    float t2 = t * t;
-                    float t3 = t2 * t;
-                    Vector3 pt = 0.5f * (
-                        (2f * p1) +
-                        (-p0 + p2) * t +
-                        (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
-                        (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
-                    Vector3 d = pt - origen;
-                    if (d.sqrMagnitude > r2) pt = origen + d.normalized * radioMax;
-                    destino[outIdx++] = pt;
-                }
+                // s = 0 (t = 0): punto exacto p1.
+                Vector3 d0 = p1 - origen;
+                float d0Sq = d0.sqrMagnitude;
+                destino[outIdx++] = d0Sq > r2 ? origen + d0 * (radioMax / Mathf.Sqrt(d0Sq)) : p1;
+
+                // s = 1 (t = 0,5): 0,5 * (2*p1 + (-p0+p2)*0,5 + (2*p0-5*p1+4*p2-p3)*0,25 + (-p0+3*p1-3*p2+p3)*0,125)
+                //                = 0,0625 * (9*(p1 + p2) - (p0 + p3)).
+                Vector3 pt = new(
+                    (9f * (p1.x + p2.x) - (p0.x + p3.x)) * 0.0625f,
+                    (9f * (p1.y + p2.y) - (p0.y + p3.y)) * 0.0625f,
+                    (9f * (p1.z + p2.z) - (p0.z + p3.z)) * 0.0625f);
+                Vector3 d1 = pt - origen;
+                float d1Sq = d1.sqrMagnitude;
+                destino[outIdx++] = d1Sq > r2 ? origen + d1 * (radioMax / Mathf.Sqrt(d1Sq)) : pt;
             }
             destino[outIdx] = ctrl[n - 1];
         }
 
         // Muslo, caña y pie en un solo trazo caligráfico continuo sin quiebre rígido en rodilla ni tobillo.
-        Vector3 PuntoDePierna(int p, Vector3 punta, float t, float esc, Vector3 frente)
+        Vector3 PuntoDePiernaTabla(int p, Vector3 punta, int j, float esc, Vector3 frente)
         {
-            if (t < 0.44f) return Curva(caderas[p], rodillas[p], t / 0.44f, frente * (0.015f * esc));
-            if (t < 0.86f) return Curva(rodillas[p], tobillos[p], (t - 0.44f) / 0.42f, frente * (-0.018f * esc));
-            float uPie = (t - 0.86f) / 0.14f;
-            return Vector3.LerpUnclamped(tobillos[p], punta, Mathf.SmoothStep(0f, 1f, uPie));
+            float u = PesoSegmentoPierna[j];
+            int tramo = TramoPiernaTabla[j];
+            if (tramo == 0)
+                return Vector3.LerpUnclamped(caderas[p], rodillas[p], u) + frente * (CombaPiernaTabla[j] * esc);
+            if (tramo == 1)
+                return Vector3.LerpUnclamped(rodillas[p], tobillos[p], u) + frente * (CombaPiernaTabla[j] * esc);
+            return Vector3.LerpUnclamped(tobillos[p], punta, u);
         }
-
-        static Vector3 Curva(Vector3 a, Vector3 b, float u, Vector3 comba) => Vector3.Lerp(a, b, u) + comba * Mathf.Sin(u * Mathf.PI);
 
         static float GrosorDePierna(float t)
         {

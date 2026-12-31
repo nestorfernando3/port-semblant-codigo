@@ -199,6 +199,7 @@ namespace PortSemblant.Mercado
             texto.raycastTarget = false;
 
             hoja.SetActive(false);
+            enabled = false;
         }
 
         public void Mostrar(string claveTexto, Transform anclaHablante, Vector3 offset, bool esHablanteB = false)
@@ -216,6 +217,7 @@ namespace PortSemblant.Mercado
             offsetMundo = offset;
             hablanteEsB = esHablanteB;
             activo = true;
+            enabled = true;
 
             if (cambioVoz) AplicarEstiloVoz();
             if (cambioTexto || cambioVoz) ActualizarTextoYTamano();
@@ -224,6 +226,7 @@ namespace PortSemblant.Mercado
         public void Ocultar()
         {
             activo = false;
+            enabled = false;
             claveActual = string.Empty;
             anclaActual = null;
             renglonesActuales = 0;
@@ -288,6 +291,10 @@ namespace PortSemblant.Mercado
             return true;
         }
 
+        int fotogramaPosicionado = -1;
+        Vector3 ultimaCamPos;
+        Quaternion ultimaCamRot;
+
         public void Actualizar(
             Camera camara,
             Transform figura,
@@ -299,11 +306,26 @@ namespace PortSemblant.Mercado
             ultimaTarjeta = tarjeta;
             ocultoPorInterfaz = ocultarPorInterfazOJuego;
             Posicionar();
+            fotogramaPosicionado = Time.frameCount;
+            if (camara)
+            {
+                ultimaCamPos = camara.transform.position;
+                ultimaCamRot = camara.transform.rotation;
+            }
         }
 
         void LateUpdate()
         {
-            if (activo) Posicionar();
+            if (!activo)
+            {
+                enabled = false;
+                return;
+            }
+            if (fotogramaPosicionado == Time.frameCount && ultimaCamara &&
+                ultimaCamara.transform.position == ultimaCamPos &&
+                ultimaCamara.transform.rotation == ultimaCamRot)
+                return;
+            Posicionar();
         }
 
         void Posicionar()

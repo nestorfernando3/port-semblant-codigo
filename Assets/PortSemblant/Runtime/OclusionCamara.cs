@@ -157,6 +157,15 @@ namespace PortSemblant
                 return segura;
 
             obstruida = true;
+            return ResolverLateralORespaldo(foco, deseada, ignorarRaiz, radioCamara, margenSuperficie, distanciaMinima, mascara);
+        }
+
+        /// <summary>Resuelve posición lateral o respaldo cuando <see cref="TryResolverEncuadre"/> ya devolvió falso.</summary>
+        public static Vector3 ResolverLateralORespaldo(
+            Vector3 foco, Vector3 deseada, Transform ignorarRaiz,
+            float radioCamara, float margenSuperficie, float distanciaMinima,
+            LayerMask mascara)
+        {
             if (BuscarPosicionLateral(foco, deseada, ignorarRaiz, radioCamara, margenSuperficie, distanciaMinima, mascara, out Vector3 lateral))
                 return lateral;
 
@@ -238,7 +247,7 @@ namespace PortSemblant
             {
                 RaycastHit h = impactosLibres[i];
                 // Distancia cero: el volumen ya envolvía a la figura al empezar.
-                if (h.distance <= 0f || h.distance >= menor || EsIgnorado(h.collider, ignorarRaiz)) continue;
+                if (!h.collider || h.distance <= 0f || h.distance >= menor || EsIgnorado(h.collider, ignorarRaiz)) continue;
                 Vector3 t = h.collider.bounds.size;
                 if (t.x < AnchoDelgado && t.z < AnchoDelgado) continue;
                 // Lonas, cajas y mostradores bajos: acercar la cámara por ellos la pegaría a la figura.
@@ -256,7 +265,13 @@ namespace PortSemblant
             return false;
         }
 
-        static bool EsIgnorado(Collider col, Transform ignorarRaiz) =>
-            ignorarRaiz && (col.transform == ignorarRaiz || col.transform.IsChildOf(ignorarRaiz));
+        static bool EsIgnorado(Collider col, Transform ignorarRaiz)
+        {
+            if (!ignorarRaiz) return false;
+            Transform t = col.transform;
+            if (t == ignorarRaiz) return true;
+            if (ignorarRaiz.parent == null) return t.root == ignorarRaiz;
+            return t.IsChildOf(ignorarRaiz);
+        }
     }
 }

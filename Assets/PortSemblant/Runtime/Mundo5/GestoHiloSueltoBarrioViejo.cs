@@ -335,6 +335,22 @@ namespace PortSemblant.Mundos
             tiempoEstado = 0f;
         }
 
+        static readonly int IdImpreso = Shader.PropertyToID("_Impreso");
+        static readonly int IdOpacidad = Shader.PropertyToID("_Opacidad");
+        static readonly int IdPulso = Shader.PropertyToID("_Pulso");
+        static readonly int IdFiloPapel = Shader.PropertyToID("_FiloPapel");
+        bool poseReposoAplicada;
+        bool ultimoReducirReposo;
+        float ultimaOpacidadMatLinea = -1f;
+        bool constantesMatLineaFijadas;
+        Transform objDVecinaCache;
+        Transform objIVecinaCache;
+        Transform brazoDVecinaCache;
+        Transform antebrazoDVecinaCache;
+        Transform brazoIVecinaCache;
+        Transform antebrazoIVecinaCache;
+        Camera camaraRealCache;
+
         void AvanzarMaquinaEstados(float dt)
         {
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
@@ -345,12 +361,33 @@ namespace PortSemblant.Mundos
                 case EstadoGestoHilo.Reposo:
                     cantidadPuntosActuales = 0;
                     cantidadPuntosOtroRitmo = 0;
-                    if (lineaHilo) lineaHilo.enabled = false;
-                    if (lineaOtroRitmo) lineaOtroRitmo.enabled = false;
-                    AplicarPoseVecina(0f, null, 0f);
+                    if (lineaHilo && lineaHilo.enabled) lineaHilo.enabled = false;
+                    if (lineaOtroRitmo && lineaOtroRitmo.enabled) lineaOtroRitmo.enabled = false;
+                    if (reducir)
+                    {
+                        if (!poseReposoAplicada || !ultimoReducirReposo)
+                        {
+                            AplicarPoseVecina(0f, null, 0f);
+                            poseReposoAplicada = true;
+                            ultimoReducirReposo = true;
+                        }
+                    }
+                    else
+                    {
+                        poseReposoAplicada = false;
+                        ultimoReducirReposo = false;
+                        if (!camaraRealCache || !camaraRealCache.isActiveAndEnabled)
+                        {
+                            CamaraCompuesta cc = ObtenerCamara();
+                            camaraRealCache = cc ? cc.GetComponent<Camera>() : Camera.main;
+                        }
+                        if (!camaraRealCache || !raizVecinaHilo || (camaraRealCache.transform.position - raizVecinaHilo.position).sqrMagnitude <= 42f * 42f)
+                            AplicarPoseVecina(0f, null, 0f);
+                    }
                     break;
 
                 case EstadoGestoHilo.IntervaloSuelto:
+                    poseReposoAplicada = false;
                     ActualizarGeometriaYVecina(0f, 1f);
                     float espera = reducir ? 0.16f : esperaAutonoma;
                     if (tiempoEstado >= espera)
@@ -509,10 +546,19 @@ namespace PortSemblant.Mundos
 
             if (matLinea)
             {
-                matLinea.SetFloat("_Impreso", 0f);
-                matLinea.SetFloat("_Opacidad", 0.96f * Mathf.Clamp01(opacidad));
-                matLinea.SetFloat("_Pulso", 0f);
-                matLinea.SetFloat("_FiloPapel", 1f);
+                if (!constantesMatLineaFijadas)
+                {
+                    constantesMatLineaFijadas = true;
+                    matLinea.SetFloat(IdImpreso, 0f);
+                    matLinea.SetFloat(IdPulso, 0f);
+                    matLinea.SetFloat(IdFiloPapel, 1f);
+                }
+                float op = 0.96f * Mathf.Clamp01(opacidad);
+                if (Mathf.Abs(op - ultimaOpacidadMatLinea) > 0.001f)
+                {
+                    ultimaOpacidadMatLinea = op;
+                    matLinea.SetFloat(IdOpacidad, op);
+                }
             }
 
             AplicarPoseVecina(avance, objetivoMano, objetivoMano.HasValue ? Mathf.Clamp01(opacidad) : 0f, usarManoIzquierda);
@@ -550,7 +596,18 @@ namespace PortSemblant.Mundos
         void AplicarPoseVecina(float avance, Vector3? objetivoMano, float pesoIk, bool usarManoIzquierda = false)
         {
             if (!raizVecinaHilo) return;
-            esqueletoVecina ??= new EsqueletoPersonaje(raizVecinaHilo);
+            if (esqueletoVecina == null)
+            {
+                esqueletoVecina = new EsqueletoPersonaje(raizVecinaHilo);
+                objDVecinaCache = esqueletoVecina.ObtenerTransform("Objeto.D");
+                objIVecinaCache = esqueletoVecina.ObtenerTransform("Objeto.I");
+                brazoDVecinaCache = esqueletoVecina.ObtenerTransform("Brazo.D");
+                antebrazoDVecinaCache = esqueletoVecina.ObtenerTransform("Antebrazo.D");
+                brazoIVecinaCache = esqueletoVecina.ObtenerTransform("Brazo.I");
+                antebrazoIVecinaCache = esqueletoVecina.ObtenerTransform("Antebrazo.I");
+                if (objDVecinaCache) objDVecinaCache.localScale = Vector3.one * 0.001f;
+                if (objIVecinaCache) objIVecinaCache.localScale = Vector3.one * 0.001f;
+            }
 
             if (baseGuardada)
             {
@@ -581,11 +638,6 @@ namespace PortSemblant.Mundos
                 idxPose, avance, tiempoInterno, OpcionesDelJuego.ReducirMovimiento);
             esqueletoVecina.Aplicar(pose, Vector3.zero, Vector3.zero, 0f, 0f);
 
-            Transform od = esqueletoVecina.ObtenerTransform("Objeto.D");
-            if (od) od.localScale = Vector3.one * 0.001f;
-            Transform oi = esqueletoVecina.ObtenerTransform("Objeto.I");
-            if (oi) oi.localScale = Vector3.one * 0.001f;
-
             Transform mano = usarManoIzquierda ? esqueletoVecina.ManoI : esqueletoVecina.ManoD;
             if (objetivoMano.HasValue && pesoIk > 0.05f && mano)
             {
@@ -593,8 +645,8 @@ namespace PortSemblant.Mundos
                     ? new Vector3(-0.42f, 1.16f, -0.14f)
                     : new Vector3(0.42f, 1.18f, -0.14f));
                 ComportamientoMundo5.ResolverIkDosHuesos(
-                    esqueletoVecina.ObtenerTransform(usarManoIzquierda ? "Brazo.I" : "Brazo.D"),
-                    esqueletoVecina.ObtenerTransform(usarManoIzquierda ? "Antebrazo.I" : "Antebrazo.D"),
+                    usarManoIzquierda ? brazoIVecinaCache : brazoDVecinaCache,
+                    usarManoIzquierda ? antebrazoIVecinaCache : antebrazoDVecinaCache,
                     mano,
                     objetivoMano.Value,
                     polo,

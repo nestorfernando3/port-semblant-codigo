@@ -58,6 +58,8 @@ namespace PortSemblant.Juego
         {
             if (hojaIzquierda) OrigenEstable.Fijar(hojaIzquierda.gameObject);
             if (hojaDerecha) OrigenEstable.Fijar(hojaDerecha.gameObject);
+            float objetivo = abierta ? 1f : 0f;
+            if (Mathf.Abs(aperturaActual - objetivo) <= 0.001f) enabled = false;
         }
 
         public void Preparar(
@@ -123,12 +125,18 @@ namespace PortSemblant.Juego
             abierta = siempreAbierta || abrir;
             if (!abierta) cruzada = false;
             if (bloqueo) bloqueo.enabled = !abierta;
-            if (cintaImpresa) cintaImpresa.SetActive(!abierta);
+            if (cintaImpresa && cintaImpresa.activeSelf == abierta) cintaImpresa.SetActive(!abierta);
 
-            if (inmediato || Marco.OpcionesDelJuego.ReducirMovimiento)
+            float objetivo = abierta ? 1f : 0f;
+            if (inmediato || Marco.OpcionesDelJuego.ReducirMovimiento || Mathf.Abs(aperturaActual - objetivo) <= 0.001f)
             {
-                aperturaActual = abierta ? 1f : 0f;
+                aperturaActual = objetivo;
                 AplicarHojas();
+                if (enabled) enabled = false;
+            }
+            else if (!enabled)
+            {
+                enabled = true;
             }
         }
 
@@ -160,6 +168,12 @@ namespace PortSemblant.Juego
                     ? objetivo
                     : Mathf.MoveTowards(aperturaActual, objetivo, Time.deltaTime * 1.15f);
                 AplicarHojas();
+            }
+            if (Mathf.Abs(aperturaActual - objetivo) <= 0.001f)
+            {
+                aperturaActual = objetivo;
+                AplicarHojas();
+                enabled = false;
             }
         }
 

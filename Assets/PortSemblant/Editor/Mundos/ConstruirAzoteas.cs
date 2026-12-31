@@ -58,6 +58,7 @@ namespace PortSemblant.Edicion.Mundos
                     break;
             }
 
+            OptimizadorEscenas46.AplicarHigieneDeEscena(escena);
             EditorSceneManager.MarkSceneDirty(escena);
         }
 

@@ -75,6 +75,7 @@ namespace PortSemblant
         FundidoDePapel fundido;
 
         readonly List<ZonaAgua> zonasDeAgua = new(8);
+        readonly Dictionary<int, bool> cacheSueloApto = new(64);
         readonly List<Vector3> historial = new(MaximoHistorial);
         readonly RaycastHit[] bufferRayos = new RaycastHit[24];
         readonly Collider[] bufferSolapes = new Collider[24];
@@ -88,6 +89,8 @@ namespace PortSemblant
         Vector3 entradaMundoActual;
         Vector3 ultimoFirme;
         bool tieneUltimoFirme;
+        Vector3 ultimaPosMuestreoFirme;
+        bool tienePosMuestreoFirme;
         float yMinimoJugable;
         float relojMuestreo;
 
@@ -208,6 +211,7 @@ namespace PortSemblant
             tiempoAtascoEnAgua = 0f;
             midiendoAtascoAgua = false;
             enfriamientoPostRescate = 0.20f;
+            tienePosMuestreoFirme = false;
             if (EsPuntoFirme(nuevaPosicion, out Vector3 firme))
                 RegistrarPuntoFirme(firme, forzarHistorial: true);
         }
@@ -216,6 +220,8 @@ namespace PortSemblant
         public void ActualizarZonasDeAgua()
         {
             zonasDeAgua.Clear();
+            cacheSueloApto.Clear();
+            tienePosMuestreoFirme = false;
             Renderer[] renderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -275,8 +281,24 @@ namespace PortSemblant
             if (relojMuestreo >= IntervaloMuestreo || !tieneUltimoFirme)
             {
                 relojMuestreo = 0f;
-                if (EstaApoyadaCercaDeSuelo(pos) && EsPuntoFirme(pos, out Vector3 firme))
-                    RegistrarPuntoFirme(firme, forzarHistorial: false);
+                bool quietaSobreFirme = tieneUltimoFirme
+                    && tienePosMuestreoFirme
+                    && controlador && controlador.isGrounded
+                    && (pos - ultimaPosMuestreoFirme).sqrMagnitude < 0.0004f
+                    && !EstaEnAguaConDetalle(pos, out _, out _);
+                if (!quietaSobreFirme)
+                {
+                    if (EstaApoyadaCercaDeSuelo(pos) && EsPuntoFirme(pos, out Vector3 firme))
+                    {
+                        RegistrarPuntoFirme(firme, forzarHistorial: false);
+                        ultimaPosMuestreoFirme = pos;
+                        tienePosMuestreoFirme = true;
+                    }
+                    else
+                    {
+                        tienePosMuestreoFirme = false;
+                    }
+                }
             }
 
             if (enfriamientoPostRescate > 0f) return;
@@ -341,6 +363,7 @@ namespace PortSemblant
             {
                 historial.Clear();
                 tieneUltimoFirme = false;
+                tienePosMuestreoFirme = false;
                 tiempoEnAireSinSuelo = 0f;
                 tiempoAtascoEnAgua = 0f;
                 midiendoAtascoAgua = false;
@@ -531,27 +554,37 @@ namespace PortSemblant
             }
 
             // 2. Caída por debajo del suelo jugable o caída libre prolongada sin suelo debajo.
-            bool tieneSueloDebajo = TryRayoSueloFirmeConDistancia(pos, 2.6f, out RaycastHit hBajo);
-            bool esperandoAgua = HayAguaCercanaDebajo(pos);
-            if (!esperandoAgua && pos.y < yMinimoJugable - AlturaCaidaBajoSuelo &&
-                (!tieneSueloDebajo || hBajo.point.y < yMinimoJugable - AlturaCaidaBajoSuelo))
+            bool enSueloControlador = controlador && controlador.isGrounded;
+            bool bajoMinimo = pos.y < yMinimoJugable - AlturaCaidaBajoSuelo;
+            bool necesitaRayoDebajo = bajoMinimo || !enSueloControlador;
+            if (necesitaRayoDebajo)
             {
-                ySuperficie = pos.y;
-                return MotivoDeRescate.Vacio;
-            }
-
-            bool enAire = controlador ? !controlador.isGrounded : !tieneSueloDebajo;
-            if (!esperandoAgua && enAire && !tieneSueloDebajo)
-            {
-                tiempoEnAireSinSuelo += dt;
-                float refY = tieneUltimoFirme ? ultimoFirme.y : entradaMundoActual.y;
-                if (pos.y < refY - AlturaCaidaAireSinSuelo || tiempoEnAireSinSuelo >= 0.72f)
+                bool tieneSueloDebajo = TryRayoSueloFirmeConDistancia(pos, 2.6f, out RaycastHit hBajo);
+                bool esperandoAgua = HayAguaCercanaDebajo(pos);
+                if (!esperandoAgua && bajoMinimo &&
+                    (!tieneSueloDebajo || hBajo.point.y < yMinimoJugable - AlturaCaidaBajoSuelo))
                 {
                     ySuperficie = pos.y;
                     return MotivoDeRescate.Vacio;
                 }
+
+                bool enAire = controlador ? !enSueloControlador : !tieneSueloDebajo;
+                if (!esperandoAgua && enAire && !tieneSueloDebajo)
+                {
+                    tiempoEnAireSinSuelo += dt;
+                    float refY = tieneUltimoFirme ? ultimoFirme.y : entradaMundoActual.y;
+                    if (pos.y < refY - AlturaCaidaAireSinSuelo || tiempoEnAireSinSuelo >= 0.72f)
+                    {
+                        ySuperficie = pos.y;
+                        return MotivoDeRescate.Vacio;
+                    }
+                }
+                else if (!esperandoAgua)
+                {
+                    tiempoEnAireSinSuelo = 0f;
+                }
             }
-            else if (!esperandoAgua)
+            else if (tiempoEnAireSinSuelo > 0f && !HayAguaCercanaDebajo(pos))
             {
                 tiempoEnAireSinSuelo = 0f;
             }
@@ -1072,6 +1105,17 @@ namespace PortSemblant
         bool EsColisionadorDeSueloApto(Collider col)
         {
             if (!col || !col.enabled || col.isTrigger) return false;
+            int id = col.GetInstanceID();
+            if (cacheSueloApto.TryGetValue(id, out bool aptoCache))
+                return aptoCache;
+
+            bool apto = EvaluarColisionadorDeSueloApto(col);
+            cacheSueloApto[id] = apto;
+            return apto;
+        }
+
+        bool EvaluarColisionadorDeSueloApto(Collider col)
+        {
             if (col.transform.IsChildOf(transform)) return false;
             if (EsColisionadorDeAgua(col)) return false;
             if (EsLimiteOBloqueo(col)) return false;

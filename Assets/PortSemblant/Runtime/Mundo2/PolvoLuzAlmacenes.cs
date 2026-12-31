@@ -23,19 +23,29 @@ namespace PortSemblant.Mundo2
         [SerializeField] MotaPolvo[] motas = Array.Empty<MotaPolvo>();
 
         float reloj;
+        bool congeladoReducido;
 
         public int CantidadMotas => motas != null ? motas.Length : 0;
 
-        public void Preparar(MotaPolvo[] lista) => motas = lista ?? Array.Empty<MotaPolvo>();
+        public void Preparar(MotaPolvo[] lista)
+        {
+            motas = lista ?? Array.Empty<MotaPolvo>();
+            congeladoReducido = false;
+        }
 
         void Update()
         {
             if (motas == null || motas.Length == 0) return;
             if (OpcionesDelJuego.ReducirMovimiento)
             {
-                Aplicar(0f);
+                if (!congeladoReducido)
+                {
+                    congeladoReducido = true;
+                    Aplicar(0f);
+                }
                 return;
             }
+            congeladoReducido = false;
             reloj += Mathf.Min(Time.deltaTime, 0.1f);
             Aplicar(reloj);
         }

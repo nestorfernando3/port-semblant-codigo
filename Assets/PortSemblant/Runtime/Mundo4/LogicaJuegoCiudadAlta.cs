@@ -978,13 +978,17 @@ namespace PortSemblant.Mundo4
             AlCambiarEstado?.Invoke();
         }
 
+        readonly HashSet<string> bufferVocesUnicas = new(StringComparer.Ordinal);
+        readonly List<NombreEnDisputa> bufferNombresPaso = new(4);
+
         int ContarVocesDistintasEnGrupo()
         {
-            var unicas = new HashSet<string>(StringComparer.Ordinal);
+            if (grupoCaminante.Count == 0) return 0;
+            bufferVocesUnicas.Clear();
             for (int i = 0; i < grupoCaminante.Count; i++)
                 if (!string.IsNullOrEmpty(grupoCaminante[i]))
-                    unicas.Add(grupoCaminante[i]);
-            return unicas.Count;
+                    bufferVocesUnicas.Add(grupoCaminante[i]);
+            return bufferVocesUnicas.Count;
         }
 
         int ContarVocesEnGrupoDeNombre(NombreEnDisputa nombre)
@@ -1058,18 +1062,18 @@ namespace PortSemblant.Mundo4
         {
             llevaPort = false;
             llevaOrilla = false;
-            var nombresPresentes = new List<NombreEnDisputa>(4);
+            bufferNombresPaso.Clear();
             for (int i = 0; i < grupoCaminante.Count; i++)
             {
                 FichaVozCiudadAlta f = BuscarVoz(grupoCaminante[i]);
                 if (f == null || f.nombreQueDice == NombreEnDisputa.Ninguno) continue;
                 if (f.nombreQueDice == NombreEnDisputa.PortSemblant) llevaPort = true;
                 if (f.nombreQueDice == NombreEnDisputa.LaOtraOrilla) llevaOrilla = true;
-                if (!nombresPresentes.Contains(f.nombreQueDice))
-                    nombresPresentes.Add(f.nombreQueDice);
+                if (!bufferNombresPaso.Contains(f.nombreQueDice))
+                    bufferNombresPaso.Add(f.nombreQueDice);
             }
-            if (nombresPresentes.Count == 0) return NombreEnDisputa.Ninguno;
-            NombreEnDisputa elegido = nombresPresentes[indiceAlternanciaNombre % nombresPresentes.Count];
+            if (bufferNombresPaso.Count == 0) return NombreEnDisputa.Ninguno;
+            NombreEnDisputa elegido = bufferNombresPaso[indiceAlternanciaNombre % bufferNombresPaso.Count];
             indiceAlternanciaNombre++;
             return elegido;
         }

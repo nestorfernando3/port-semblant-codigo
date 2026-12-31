@@ -144,18 +144,39 @@ namespace PortSemblant.Mercado
             if (charcoVisual) charcoVisual.SetActive(Activa && LonaDelHielo != null);
         }
 
+        bool hayFrioCompradoresPendiente;
+        bool hayFrioFigurantesPendiente;
+        bool hayVahoFiguraPendiente;
+
         public void Actualizar(float dt, Transform figura, Camera camara, IReadOnlyList<CompradorDelMercado> gente)
         {
             if (charcoVisual)
-                charcoVisual.SetActive(Activa && LonaDelHielo != null);
+            {
+                bool mostrarCharco = Activa && LonaDelHielo != null;
+                if (charcoVisual.activeSelf != mostrarCharco)
+                    charcoVisual.SetActive(mostrarCharco);
+            }
 
             if (!Activa || encontrada || !LonaDelHielo)
             {
                 figuraTieneFrio = false;
-                if (gente != null)
+                if (hayFrioCompradoresPendiente && gente != null)
+                {
+                    bool algunoFrio = false;
                     for (int i = 0; i < gente.Count; i++)
-                        if (gente[i]) gente[i].AplicarFrio(0f, dt);
-                ActualizarVahoFigura(dt, null, false);
+                    {
+                        CompradorDelMercado c = gente[i];
+                        if (!c) continue;
+                        c.AplicarFrio(0f, dt);
+                        if (c.EstaTiritando) algunoFrio = true;
+                    }
+                    hayFrioCompradoresPendiente = algunoFrio;
+                }
+                if (hayVahoFiguraPendiente)
+                {
+                    ActualizarVahoFigura(dt, null, false);
+                    hayVahoFiguraPendiente = HayVahoFiguraActivo();
+                }
                 return;
             }
 
@@ -164,14 +185,20 @@ namespace PortSemblant.Mercado
             // Gente cercana (< 3 m) tirita y echa vaho visible.
             if (gente != null)
             {
+                bool algunoFrio = false;
                 for (int i = 0; i < gente.Count; i++)
                 {
                     CompradorDelMercado c = gente[i];
                     if (!c || !c.gameObject.activeInHierarchy) continue;
                     float d = Vector2.Distance(new Vector2(c.transform.position.x, c.transform.position.z), new Vector2(centro.x, centro.z));
                     float frio = d <= RadioFrio ? Mathf.Clamp01(1f - d / (RadioFrio + 0.5f)) : 0f;
-                    c.AplicarFrio(frio, dt);
+                    if (frio > 0f || hayFrioCompradoresPendiente || c.EstaTiritando)
+                    {
+                        c.AplicarFrio(frio, dt);
+                        if (frio > 0f || c.EstaTiritando) algunoFrio = true;
+                    }
                 }
+                hayFrioCompradoresPendiente = algunoFrio;
             }
 
             // La figura también siente el frío (< 3 m) y echa vaho.
@@ -194,7 +221,20 @@ namespace PortSemblant.Mercado
                 relojSonidoFrio = Mathf.Min(relojSonidoFrio, 0.4f);
             }
 
-            ActualizarVahoFigura(dt, figura, figuraTieneFrio);
+            if (figuraTieneFrio || hayVahoFiguraPendiente)
+            {
+                ActualizarVahoFigura(dt, figura, figuraTieneFrio);
+                hayVahoFiguraPendiente = figuraTieneFrio || HayVahoFiguraActivo();
+            }
+        }
+
+        bool HayVahoFiguraActivo()
+        {
+            if (vahoFigura == null) return false;
+            for (int i = 0; i < vahoFigura.Length; i++)
+                if (vahoFigura[i] && vahoFigura[i].gameObject.activeSelf)
+                    return true;
+            return false;
         }
 
         /// <summary>Quien conversa cerca de la lona del hielo (en un recoveco) también tirita y echa vaho.</summary>
@@ -203,8 +243,11 @@ namespace PortSemblant.Mercado
             if (figurantes == null || figurantes.Count == 0) return;
 
             bool hayFrio = Activa && !encontrada && LonaDelHielo != null;
+            if (!hayFrio && !hayFrioFigurantesPendiente) return;
+
             Vector3 centro = hayFrio ? LonaDelHielo.transform.position : Vector3.zero;
             const float RadioFrioRecoveco = 4.2f;
+            bool algunoConFrio = false;
 
             for (int i = 0; i < figurantes.Count; i++)
             {
@@ -219,8 +262,13 @@ namespace PortSemblant.Mercado
                     if (d <= RadioFrioRecoveco)
                         frio = Mathf.Clamp01(1f - d / (RadioFrioRecoveco + 0.6f));
                 }
-                f.AplicarFrio(frio, dt);
+                if (frio > 0f || hayFrioFigurantesPendiente || f.EstaTiritando)
+                {
+                    f.AplicarFrio(frio, dt);
+                    if (frio > 0f || f.EstaTiritando) algunoConFrio = true;
+                }
             }
+            hayFrioFigurantesPendiente = algunoConFrio;
         }
 
         bool AlTirarDeLona(CosaTirable lona, Vector3 origenFigura)

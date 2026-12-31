@@ -27,11 +27,13 @@ namespace PortSemblant.Sonido
         [SerializeField, Range(0f, 1f)] float influenciaDefinicion;
 
         const int CantidadSuperficies = 6;
+        const int MaximoIntervalosRegistrados = 256;
 
         readonly int[] ultimoPorSuperficie = new int[CantidadSuperficies];
         readonly bool[] bancoRetenido = new bool[CantidadSuperficies];
         readonly RaycastHit[] impactos = new RaycastHit[16];
-        readonly List<float> intervalosRegistrados = new();
+        readonly List<float> intervalosRegistrados = new(64);
+        readonly Dictionary<int, SuperficiePaso> cacheSuperficieCollider = new(64);
 
         AudioSource fuente;
         FiguraEterea eterea;
@@ -97,6 +99,7 @@ namespace PortSemblant.Sonido
         {
             SceneManager.sceneLoaded -= AlCargarEscena;
             SceneManager.sceneUnloaded -= AlDescargarEscena;
+            cacheSuperficieCollider.Clear();
             if (fuente) fuente.Stop();
             for (int i = 0; i < CantidadSuperficies; i++)
                 EstablecerRetencion((SuperficiePaso)i, false);
@@ -121,19 +124,22 @@ namespace PortSemblant.Sonido
         /// <summary>Evalúa el avance horizontal y dispara un paso al cubrir la zancada. Público para pruebas.</summary>
         public bool RegistrarPosicion(Vector3 actual)
         {
-            Vector3 delta = actual - posicionPrevia;
+            float dx = actual.x - posicionPrevia.x;
+            float dz = actual.z - posicionPrevia.z;
             posicionPrevia = actual;
-            delta.y = 0f;
-            float d = delta.magnitude;
+            float dSq = dx * dx + dz * dz;
+            if (dSq <= 1e-8f) return false;
             // Evita disparar pasos cuando la figura salta de escena o se recoloca en pruebas.
-            if (d > 4f) { acumulado = 0f; return false; }
+            if (dSq > 16f) { acumulado = 0f; return false; }
 
-            acumulado += d;
+            acumulado += Mathf.Sqrt(dSq);
             if (acumulado < objetivoPaso) return false;
 
             float intervaloUsado = objetivoPaso;
             acumulado -= objetivoPaso;
             DispararPaso(actual);
+            if (intervalosRegistrados.Count >= MaximoIntervalosRegistrados)
+                intervalosRegistrados.RemoveAt(0);
             intervalosRegistrados.Add(intervaloUsado);
             objetivoPaso = SiguienteDistancia(ultimaSuperficie);
             return true;
@@ -155,18 +161,27 @@ namespace PortSemblant.Sonido
             for (int i = 0; i < n; i++)
             {
                 RaycastHit h = impactos[i];
+                if (h.distance >= menorDist) continue;
                 if (!h.collider) continue;
                 if (h.collider.transform.IsChildOf(transform)) continue;
                 if (h.normal.y <= 0.5f) continue;
-                if (h.distance < menorDist)
-                {
-                    menorDist = h.distance;
-                    elegido = h.collider;
-                }
+                menorDist = h.distance;
+                elegido = h.collider;
             }
 
             if (elegido)
+            {
+                if (Application.isPlaying)
+                {
+                    int id = elegido.GetInstanceID();
+                    if (cacheSuperficieCollider.TryGetValue(id, out SuperficiePaso enCache))
+                        return enCache;
+                    SuperficiePaso clasificada = ClasificarSuperficie(elegido.gameObject.name, elegido.gameObject.scene.name);
+                    cacheSuperficieCollider[id] = clasificada;
+                    return clasificada;
+                }
                 return ClasificarSuperficie(elegido.gameObject.name, elegido.gameObject.scene.name);
+            }
 
             SuperficiePaso? porEscena = SuperficiePorEscenasCargadas();
             if (porEscena.HasValue) return porEscena.Value;
@@ -176,30 +191,35 @@ namespace PortSemblant.Sonido
         public static SuperficiePaso ClasificarNombre(string nombre) =>
             ClasificarSuperficie(nombre, null);
 
+        static bool ContieneIgnorandoMayus(string texto, string patron) =>
+            texto.IndexOf(patron, StringComparison.OrdinalIgnoreCase) >= 0;
+
         public static SuperficiePaso ClasificarSuperficie(string nombre, string nombreEscena)
         {
             if (!string.IsNullOrEmpty(nombre))
             {
-                string n = nombre.ToLowerInvariant();
-                if (n.Contains("embarcadero") || n.Contains("madera") || n.Contains("tabla")
-                    || n.Contains("barco") || n.Contains("tarima") || n.Contains("muelle de carga"))
+                if (ContieneIgnorandoMayus(nombre, "embarcadero") || ContieneIgnorandoMayus(nombre, "madera")
+                    || ContieneIgnorandoMayus(nombre, "tabla") || ContieneIgnorandoMayus(nombre, "barco")
+                    || ContieneIgnorandoMayus(nombre, "tarima") || ContieneIgnorandoMayus(nombre, "muelle de carga"))
                     return SuperficiePaso.Madera;
 
-                if (n.Contains("escalinata") || n.Contains("escalera") || n.Contains("escalon")
-                    || n.Contains("escalón") || n.Contains("peldano") || n.Contains("peldaño")
-                    || n.Contains("descansillo") || n.Contains("grada"))
+                if (ContieneIgnorandoMayus(nombre, "escalinata") || ContieneIgnorandoMayus(nombre, "escalera")
+                    || ContieneIgnorandoMayus(nombre, "escalon") || ContieneIgnorandoMayus(nombre, "escalón")
+                    || ContieneIgnorandoMayus(nombre, "peldano") || ContieneIgnorandoMayus(nombre, "peldaño")
+                    || ContieneIgnorandoMayus(nombre, "descansillo") || ContieneIgnorandoMayus(nombre, "grada"))
                     return SuperficiePaso.PiedraEscalera;
 
-                if (n.Contains("salitre") || n.Contains("salmuera") || n.Contains("monticulosal")
-                    || ContienePalabraSal(n))
+                if (ContieneIgnorandoMayus(nombre, "salitre") || ContieneIgnorandoMayus(nombre, "salmuera")
+                    || ContieneIgnorandoMayus(nombre, "monticulosal") || ContienePalabraSal(nombre))
                     return SuperficiePaso.Sal;
 
-                if (n.Contains("baldosa") || n.Contains("galeria") || n.Contains("galería")
-                    || n.Contains("rotonda") || n.Contains("pasaje") || n.Contains("mosaico"))
+                if (ContieneIgnorandoMayus(nombre, "baldosa") || ContieneIgnorandoMayus(nombre, "galeria")
+                    || ContieneIgnorandoMayus(nombre, "galería") || ContieneIgnorandoMayus(nombre, "rotonda")
+                    || ContieneIgnorandoMayus(nombre, "pasaje") || ContieneIgnorandoMayus(nombre, "mosaico"))
                     return SuperficiePaso.Baldosa;
 
-                if (n.Contains("tierra") || n.Contains("polvo") || n.Contains("barrio viejo")
-                    || n.Contains("patio"))
+                if (ContieneIgnorandoMayus(nombre, "tierra") || ContieneIgnorandoMayus(nombre, "polvo")
+                    || ContieneIgnorandoMayus(nombre, "barrio viejo") || ContieneIgnorandoMayus(nombre, "patio"))
                     return SuperficiePaso.Tierra;
             }
 
@@ -263,7 +283,11 @@ namespace PortSemblant.Sonido
         }
 
         void AlCargarEscena(Scene escena, LoadSceneMode modo) => SincronizarMemoriaDeBancos();
-        void AlDescargarEscena(Scene escena) => SincronizarMemoriaDeBancos();
+        void AlDescargarEscena(Scene escena)
+        {
+            cacheSuperficieCollider.Clear();
+            SincronizarMemoriaDeBancos();
+        }
 
         void SincronizarMemoriaDeBancos()
         {
@@ -332,7 +356,7 @@ namespace PortSemblant.Sonido
             int pos = 0;
             while (pos <= texto.Length - 3)
             {
-                int idx = texto.IndexOf("sal", pos, StringComparison.Ordinal);
+                int idx = texto.IndexOf("sal", pos, StringComparison.OrdinalIgnoreCase);
                 if (idx < 0) return false;
                 bool antesOk = idx == 0 || !char.IsLetter(texto[idx - 1]);
                 int fin = idx + 3;

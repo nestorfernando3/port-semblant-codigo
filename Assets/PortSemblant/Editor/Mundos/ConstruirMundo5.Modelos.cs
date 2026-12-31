@@ -186,14 +186,14 @@ namespace PortSemblant.Edicion.Mundos
                 bool cambia = imp.textureType != TextureImporterType.Default
                     || imp.wrapMode != TextureWrapMode.Clamp
                     || imp.mipmapEnabled
-                    || imp.textureCompression != TextureImporterCompression.Uncompressed;
+                    || imp.textureCompression != TextureImporterCompression.CompressedHQ;
                 if (cambia)
                 {
                     imp.textureType = TextureImporterType.Default;
                     imp.wrapMode = TextureWrapMode.Clamp;
                     imp.filterMode = FilterMode.Bilinear;
                     imp.mipmapEnabled = false;
-                    imp.textureCompression = TextureImporterCompression.Uncompressed;
+                    imp.textureCompression = TextureImporterCompression.CompressedHQ;
                     imp.SaveAndReimport();
                 }
             }
@@ -210,6 +210,8 @@ namespace PortSemblant.Edicion.Mundos
             if (!shader) throw new InvalidOperationException("Falta el shader " + ConstruirModelos.ShaderGrisalla);
 
             var m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
+            if (m && m.shader == shader)
+                return m;
             if (!m)
             {
                 m = new Material(shader);
@@ -238,6 +240,11 @@ namespace PortSemblant.Edicion.Mundos
             int pigmento, int pigTrazo, int pigAcento,
             Color? propio = null, Color? tinteDirecto = null, Vector4? origenFijo = null)
         {
+            string ruta = CarpetaMaterialesM5 + nombre + ".mat";
+            Material existente = AssetDatabase.LoadAssetAtPath<Material>(ruta);
+            if (existente && existente.shader && existente.shader.name == ConstruirModelos.ShaderGrisalla)
+                return existente;
+
             Material m = GrisM5(nombre, valorFondo, pigmento, propio: propio, tinteDirecto: tinteDirecto, origenFijo: origenFijo);
             m.SetTexture("_MainTex", textura);
             m.SetFloat("_ValorTrazo", valorTrazo);
@@ -285,6 +292,9 @@ namespace PortSemblant.Edicion.Mundos
 
         static GameObject CrearPrefabM5(FichaModeloM5 ficha)
         {
+            GameObject existente = AssetDatabase.LoadAssetAtPath<GameObject>(ficha.RutaPrefab);
+            if (existente) return existente;
+
             GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>(ficha.RutaFbx);
             if (!fbx) throw new InvalidOperationException("No se pudo cargar " + ficha.RutaFbx);
 

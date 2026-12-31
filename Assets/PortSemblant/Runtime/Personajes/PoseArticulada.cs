@@ -21,34 +21,37 @@ namespace PortSemblant.Personajes
         /// </summary>
         public static PoseArticulada MezclarPorCadena(in PoseArticulada a, in PoseArticulada b, float manos, float brazos, float cuerpo)
         {
+            manos = Mathf.Clamp01(manos);
+            brazos = Mathf.Clamp01(brazos);
+            cuerpo = Mathf.Clamp01(cuerpo);
             return new PoseArticulada
             {
-                DesplazamientoCadera = Vector3.Lerp(a.DesplazamientoCadera, b.DesplazamientoCadera, cuerpo),
-                Cadera = Vector3.Lerp(a.Cadera, b.Cadera, cuerpo),
-                Columna = Vector3.Lerp(a.Columna, b.Columna, cuerpo),
-                Pecho = Vector3.Lerp(a.Pecho, b.Pecho, cuerpo),
-                Cuello = Vector3.Lerp(a.Cuello, b.Cuello, cuerpo),
-                Cabeza = Vector3.Lerp(a.Cabeza, b.Cabeza, cuerpo),
-                MusloD = Vector3.Lerp(a.MusloD, b.MusloD, cuerpo),
-                PiernaD = Vector3.Lerp(a.PiernaD, b.PiernaD, cuerpo),
-                PieD = Vector3.Lerp(a.PieD, b.PieD, cuerpo),
-                MusloI = Vector3.Lerp(a.MusloI, b.MusloI, cuerpo),
-                PiernaI = Vector3.Lerp(a.PiernaI, b.PiernaI, cuerpo),
-                PieI = Vector3.Lerp(a.PieI, b.PieI, cuerpo),
-                Pelo = Vector3.Lerp(a.Pelo, b.Pelo, cuerpo),
-                Faldilla = Vector3.Lerp(a.Faldilla, b.Faldilla, cuerpo),
+                DesplazamientoCadera = Vector3.LerpUnclamped(a.DesplazamientoCadera, b.DesplazamientoCadera, cuerpo),
+                Cadera = Vector3.LerpUnclamped(a.Cadera, b.Cadera, cuerpo),
+                Columna = Vector3.LerpUnclamped(a.Columna, b.Columna, cuerpo),
+                Pecho = Vector3.LerpUnclamped(a.Pecho, b.Pecho, cuerpo),
+                Cuello = Vector3.LerpUnclamped(a.Cuello, b.Cuello, cuerpo),
+                Cabeza = Vector3.LerpUnclamped(a.Cabeza, b.Cabeza, cuerpo),
+                MusloD = Vector3.LerpUnclamped(a.MusloD, b.MusloD, cuerpo),
+                PiernaD = Vector3.LerpUnclamped(a.PiernaD, b.PiernaD, cuerpo),
+                PieD = Vector3.LerpUnclamped(a.PieD, b.PieD, cuerpo),
+                MusloI = Vector3.LerpUnclamped(a.MusloI, b.MusloI, cuerpo),
+                PiernaI = Vector3.LerpUnclamped(a.PiernaI, b.PiernaI, cuerpo),
+                PieI = Vector3.LerpUnclamped(a.PieI, b.PieI, cuerpo),
+                Pelo = Vector3.LerpUnclamped(a.Pelo, b.Pelo, cuerpo),
+                Faldilla = Vector3.LerpUnclamped(a.Faldilla, b.Faldilla, cuerpo),
 
-                HombroD = Vector3.Lerp(a.HombroD, b.HombroD, brazos),
-                BrazoD = Vector3.Lerp(a.BrazoD, b.BrazoD, brazos),
-                AntebrazoD = Vector3.Lerp(a.AntebrazoD, b.AntebrazoD, brazos),
-                HombroI = Vector3.Lerp(a.HombroI, b.HombroI, brazos),
-                BrazoI = Vector3.Lerp(a.BrazoI, b.BrazoI, brazos),
-                AntebrazoI = Vector3.Lerp(a.AntebrazoI, b.AntebrazoI, brazos),
+                HombroD = Vector3.LerpUnclamped(a.HombroD, b.HombroD, brazos),
+                BrazoD = Vector3.LerpUnclamped(a.BrazoD, b.BrazoD, brazos),
+                AntebrazoD = Vector3.LerpUnclamped(a.AntebrazoD, b.AntebrazoD, brazos),
+                HombroI = Vector3.LerpUnclamped(a.HombroI, b.HombroI, brazos),
+                BrazoI = Vector3.LerpUnclamped(a.BrazoI, b.BrazoI, brazos),
+                AntebrazoI = Vector3.LerpUnclamped(a.AntebrazoI, b.AntebrazoI, brazos),
 
-                ManoD = Vector3.Lerp(a.ManoD, b.ManoD, manos),
-                ManoI = Vector3.Lerp(a.ManoI, b.ManoI, manos),
-                ObjetoD = Vector3.Lerp(a.ObjetoD, b.ObjetoD, manos),
-                ObjetoI = Vector3.Lerp(a.ObjetoI, b.ObjetoI, manos),
+                ManoD = Vector3.LerpUnclamped(a.ManoD, b.ManoD, manos),
+                ManoI = Vector3.LerpUnclamped(a.ManoI, b.ManoI, manos),
+                ObjetoD = Vector3.LerpUnclamped(a.ObjetoD, b.ObjetoD, manos),
+                ObjetoI = Vector3.LerpUnclamped(a.ObjetoI, b.ObjetoI, manos),
             };
         }
 

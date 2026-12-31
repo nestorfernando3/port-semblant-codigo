@@ -346,8 +346,8 @@ namespace PortSemblant.Edicion.Mundos
 
             // Muelle corto sobre el agua + 2 sillas (donde se sientan A y B gesticulando!) + pila de hielo.
             MaterialesBase.Caja("MuelleCortoExt", e3, 22.6f, -0.05f, 27.9f, 3.2f, 0.14f, 3.6f, mr.Madera, false);
-            FabricaDeModelos.Pilote(e3, new Vector3(23.9f, -2.55f, 26.3f), 14f);
-            FabricaDeModelos.Pilote(e3, new Vector3(23.9f, -2.55f, 29.5f), -22f);
+            FabricaDeModelos.Pilote(e3, new Vector3(23.9f, -2.55f, 26.3f), 14f, conColision: false);
+            FabricaDeModelos.Pilote(e3, new Vector3(23.9f, -2.55f, 29.5f), -22f, conColision: false);
             CrearSillaMadera(e3, "SillaMuelleA", new Vector3(19.35f, 0f, 27.10f), -64f, mr.Madera, mr.MaderaOsc, conColision: false);
             CrearSillaMadera(e3, "SillaMuelleB", new Vector3(19.35f, 0f, 28.70f), -116f, mr.Madera, mr.MaderaOsc, conColision: false);
             FabricaDeModelos.PilaDeHielo(e3, new Vector3(14.1f, 0f, 26.2f), 18f, mr.Base);
@@ -782,11 +782,12 @@ namespace PortSemblant.Edicion.Mundos
                 SinSombra(MaterialesBase.Caja("Rama_" + s, en, x, y, 0.02f, 0.036f, largo * 0.26f, 0.03f, matTallo, false))
                     .localRotation = Quaternion.Euler(0f, 0f, Mathf.Cos(t * 5.2f) * 20f);
                 float esc = Mathf.Lerp(1.10f, 0.72f, t);
-                Transform hA = SinSombra(MaterialesBase.Pieza(PrimitiveType.Sphere, "HojaA_" + s, en,
-                    new Vector3(x + 0.15f, y - 0.04f, 0.055f), new Vector3(0.30f * esc, 0.12f * esc, 0.07f), matHoja, false));
+                Mesh hoja = OptimizadorEscenas46.MallaHojaEnredadera();
+                Transform hA = OptimizadorEscenas46.PiezaMalla("HojaA_" + s, en, hoja,
+                    new Vector3(x + 0.15f, y - 0.04f, 0.055f), new Vector3(0.30f * esc, 0.12f * esc, 0.07f), matHoja, proyectarSombra: false);
                 hA.localRotation = Quaternion.Euler(14f, -18f, -34f + (s % 2) * 14f);
-                Transform hB = SinSombra(MaterialesBase.Pieza(PrimitiveType.Sphere, "HojaB_" + s, en,
-                    new Vector3(x - 0.14f, y - 0.13f, 0.05f), new Vector3(0.26f * esc, 0.11f * esc, 0.07f), matHoja, false));
+                Transform hB = OptimizadorEscenas46.PiezaMalla("HojaB_" + s, en, hoja,
+                    new Vector3(x - 0.14f, y - 0.13f, 0.05f), new Vector3(0.26f * esc, 0.11f * esc, 0.07f), matHoja, proyectarSombra: false);
                 hB.localRotation = Quaternion.Euler(-12f, 16f, 38f - (s % 2) * 12f);
             }
         }
@@ -1135,14 +1136,8 @@ namespace PortSemblant.Edicion.Mundos
             SinSombra(MaterialesBase.Pieza(PrimitiveType.Cylinder, "Caliz", flor, new Vector3(0f, 0f, -0.05f), new Vector3(0.28f, 0.04f, 0.28f), mr.Hoja, false))
                 .localRotation = Quaternion.Euler(90f, 0f, 0f);
 
-            const int nPet = 16;
-            for (int i = 0; i < nPet; i++)
-            {
-                float ang = i * Mathf.PI * 2f / nPet;
-                Transform pet = SinSombra(MaterialesBase.Caja("Petalo_" + i, flor,
-                    Mathf.Cos(ang) * 0.27f, Mathf.Sin(ang) * 0.27f, 0.01f, 0.20f, 0.078f, 0.022f, mr.ManchaA, false));
-                pet.localRotation = Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg);
-            }
+            OptimizadorEscenas46.PiezaMalla("CoronaPetalos", flor, OptimizadorEscenas46.MallaCoronaGirasol(),
+                Vector3.zero, Vector3.one, mr.ManchaA, proyectarSombra: false);
             return flor;
         }
 

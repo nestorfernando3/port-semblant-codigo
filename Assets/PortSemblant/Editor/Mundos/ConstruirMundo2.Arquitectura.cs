@@ -28,21 +28,23 @@ namespace PortSemblant.Edicion.Mundos
 
             // 1. Mar / canal de carga y suelo transitable continuo (y = 0 exacto).
             //    Los nombres con «madera» activan pasos de madera en PasosFigura; el resto suena a piedra.
-            MaterialesBase.Caja("Mar del canal", geo, 42f, -2.6f, 18f, 360f, 1f, 260f, m.Mar, false);
-            MaterialesBase.Caja("Explanada de llegada", geo, 0f, -1.5f, 17.0f, 22f, 3f, 20f, m.Claro);
-            MaterialesBase.Caja("Muelle de carga (madera)", geo, 21f, -1.5f, 29f, 62f, 3f, 16f, m.Papel);
-            MaterialesBase.Caja("Paso entre naves", geo, 45f, -1.5f, 48.5f, 16f, 3f, 25f, m.Papel);
-            MaterialesBase.Caja("Callejón frigorífico", geo, 20f, -1.5f, 58.5f, 44f, 3f, 17f, m.Claro);
-            MaterialesBase.Caja("Suelo nave madera", geo, 47f, -1.5f, 67.5f, 28f, 3f, 22f, m.Papel);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Mar del canal", geo, 42f, -2.6f, 18f, 360f, 1f, 260f, m.Mar, false));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Explanada de llegada", geo, 0f, -1.5f, 17.0f, 22f, 3f, 20f, m.Claro));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Muelle de carga (madera)", geo, 21f, -1.5f, 29f, 62f, 3f, 16f, m.Papel));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Paso entre naves", geo, 45f, -1.5f, 48.5f, 16f, 3f, 25f, m.Papel));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Callejón frigorífico", geo, 20f, -1.5f, 58.5f, 44f, 3f, 17f, m.Claro));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Suelo nave madera", geo, 47f, -1.5f, 67.5f, 28f, 3f, 22f, m.Papel));
             // La terraza continúa bajo la galería de El Pasaje (X = 58..102) para no cortarse sobre vacío blanco.
-            MaterialesBase.Caja("Terraza de salida", geo, 80f, -1.5f, 68.5f, 44f, 3f, 19f, m.Claro);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Terraza de salida", geo, 80f, -1.5f, 68.5f, 44f, 3f, 19f, m.Claro));
 
             // Cantil de madera, juntas de tablones en la explanada y pilotes en el canal.
-            MaterialesBase.Caja("Cantil madera canal", geo, 31f, -0.06f, 21.25f, 42f, 0.24f, 0.48f, maderaOsc, false);
-            MaterialesBase.Caja("Cantil madera oeste", geo, -10.8f, -0.06f, 23.0f, 0.48f, 0.24f, 26.5f, maderaOsc, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Cantil madera canal", geo, 31f, -0.06f, 21.25f, 42f, 0.24f, 0.48f, maderaOsc, false));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Cantil madera oeste", geo, -10.8f, -0.06f, 23.0f, 0.48f, 0.24f, 26.5f, maderaOsc, false));
             // Traviesas sutiles de muelle en el suelo de llegada para romper la explanada lisa.
+            Transform juntasMuelle = MaterialesBase.Contenedor("JuntasMuelle", geo);
             for (int i = 0; i < 4; i++)
-                MaterialesBase.Caja("JuntaMuelle_" + i, geo, 0f, 0.005f, 13.8f + i * 3.4f, 19.6f, 0.012f, 0.16f, piedra, false);
+                OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("JuntaMuelle_" + i, juntasMuelle, 0f, 0.005f, 13.8f + i * 3.4f, 19.6f, 0.012f, 0.16f, piedra, false));
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "JuntasMuelleM2", juntasMuelle, juntasMuelle.GetComponentsInChildren<MeshFilter>(false), _ => "J", contenedorLotes: juntasMuelle, limpiarSobrantes: true);
             for (int i = 0; i < 8; i++)
                 FabricaDeModelos.Pilote(geo, new Vector3(11.5f + i * 5.6f, -2.65f, 20.6f), i * 31f, conColision: false);
             for (int i = 0; i < 5; i++)
@@ -54,6 +56,7 @@ namespace PortSemblant.Edicion.Mundos
                 MaterialesBase.Caja("PosteBaranda_" + i, baranda, 9.85f, 0.56f, 12.4f + i * 2.7f, 0.11f, 1.12f, 0.11f, hierro, false);
             MaterialesBase.Caja("PasamanosBaranda", baranda, 9.85f, 1.06f, 16.45f, 0.12f, 0.09f, 8.6f, maderaOsc, false);
             MaterialesBase.Caja("TravesanoBaranda", baranda, 9.85f, 0.56f, 16.45f, 0.07f, 0.07f, 8.6f, hierro, false);
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "BarandaM2", baranda, baranda.GetComponentsInChildren<MeshFilter>(false), _ => "B", contenedorLotes: baranda, limpiarSobrantes: true);
 
             // 2. Límites invisibles cerrando todo el perímetro caminable sin bloquear rayos de cámara.
             Transform limites = MaterialesBase.Contenedor("Límites", raiz);
@@ -100,18 +103,20 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("MuroOesteAlmacenSur", naveSur, -10.1f, 4.5f, 42.8f, 1.0f, 9.0f, 14.2f, piedra);
 
             // Interior profundo visible a través de los dos vanos abiertos (suelo, cerchas, columnas, hojas abiertas y estibas).
-            MaterialesBase.Caja("SueloInteriorNaveSur", naveSur, 13.5f, -1.5f, 42.8f, 47.4f, 3.0f, 14.0f, m.Claro, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("SueloInteriorNaveSur", naveSur, 13.5f, -1.5f, 42.8f, 47.4f, 3.0f, 14.0f, m.Claro, false));
             MaterialesBase.Caja("CarrilVanoOeste", naveSur, -4.6f, 5.26f, 35.50f, 8.6f, 0.16f, 0.20f, hierro, false);
             MaterialesBase.Caja("HojaAbiertaVanoOeste", naveSur, -8.4f, 2.55f, 35.48f, 2.2f, 5.1f, 0.14f, maderaOsc, false);
             MaterialesBase.Caja("CarrilVanoCentro", naveSur, 11.1f, 5.66f, 35.50f, 14.2f, 0.18f, 0.22f, hierro, false);
             MaterialesBase.Caja("HojaAbiertaCentroIzq", naveSur, 4.8f, 2.75f, 35.48f, 2.8f, 5.5f, 0.14f, maderaOsc, false);
             MaterialesBase.Caja("HojaAbiertaCentroDer", naveSur, 17.4f, 2.75f, 35.48f, 2.8f, 5.5f, 0.14f, maderaOsc, false);
+            Transform interiorSur = MaterialesBase.Contenedor("EstructuraInteriorSur", naveSur);
             float[] xsCerchaSur = { -4.6f, 6.4f, 11.1f, 15.8f };
             for (int i = 0; i < xsCerchaSur.Length; i++)
             {
-                MaterialesBase.Caja("CerchaInteriorSur_" + i, naveSur, xsCerchaSur[i], 6.45f, 42.8f, 0.28f, 0.36f, 12.8f, maderaOsc, false);
-                MaterialesBase.Caja("ColumnaInteriorSur_" + i, naveSur, xsCerchaSur[i], 3.3f, 44.2f, 0.42f, 6.6f, 0.42f, piedra, false);
+                MaterialesBase.Caja("CerchaInteriorSur_" + i, interiorSur, xsCerchaSur[i], 6.45f, 42.8f, 0.28f, 0.36f, 12.8f, maderaOsc, false);
+                MaterialesBase.Caja("ColumnaInteriorSur_" + i, interiorSur, xsCerchaSur[i], 3.3f, 44.2f, 0.42f, 6.6f, 0.42f, piedra, false);
             }
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "InteriorSurM2", interiorSur, interiorSur.GetComponentsInChildren<MeshFilter>(false), _ => "I", contenedorLotes: interiorSur, limpiarSobrantes: true);
             InstanciarM2("Almacen_EstibaSacos", naveSur, new Vector3(-5.2f, 0f, 41.2f), 14f, "EstibaInteriorSur_OesteA", conColision: false);
             InstanciarM2("Almacen_EstibaSacos", naveSur, new Vector3(-3.0f, 0f, 45.4f), -22f, "EstibaInteriorSur_OesteB", conColision: false);
             InstanciarM2("Almacen_EstibaSacos", naveSur, new Vector3(8.4f, 0f, 41.4f), 20f, "EstibaInteriorSur_CentroA", conColision: false);
@@ -126,13 +131,15 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("CumbreraNaveSur", naveSur, 13.5f, 12.35f, 42.8f, 49.2f, 0.45f, 0.55f, hierro, false);
 
             // Contrafuertes, bajantes de hierro, portones corredizos sobre carril y ventanales altos con polea.
+            Transform pilastrasSur = MaterialesBase.Contenedor("PilastrasYBajantesSur", naveSur);
             float[] xsPilastraSur = { -8.8f, -1.2f, 6.2f, 16.0f, 26.6f, 35.4f };
             for (int i = 0; i < xsPilastraSur.Length; i++)
             {
                 float bx = xsPilastraSur[i];
-                MaterialesBase.Caja("PilastraSur_" + i, naveSur, bx, 4.5f, 35.62f, 0.72f, 9.0f, 0.36f, piedra, false);
-                MaterialesBase.Caja("BajanteSur_" + i, naveSur, bx + 0.44f, 4.4f, 35.56f, 0.10f, 8.8f, 0.10f, hierro, false);
+                MaterialesBase.Caja("PilastraSur_" + i, pilastrasSur, bx, 4.5f, 35.62f, 0.72f, 9.0f, 0.36f, piedra, false);
+                MaterialesBase.Caja("BajanteSur_" + i, pilastrasSur, bx + 0.44f, 4.4f, 35.56f, 0.10f, 8.8f, 0.10f, hierro, false);
             }
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "PilastrasSurM2", pilastrasSur, pilastrasSur.GetComponentsInChildren<MeshFilter>(false), mf => mf.transform.position.x < 12f ? "O" : "E", contenedorLotes: pilastrasSur, limpiarSobrantes: true);
             // Portones corredizos en el ala este de la fachada (los vanos oeste y centro quedan abiertos de par en par).
             float[] xsPortonSur = { 22.4f, 33.4f };
             for (int i = 0; i < xsPortonSur.Length; i++)
@@ -141,14 +148,14 @@ namespace PortSemblant.Edicion.Mundos
             // Cinco ventanales altos con parteluces, viga de izado y poleas con gancho a lo largo de toda la fachada.
             float[] xsVentSur = { -4.2f, 4.4f, 13.6f, 22.4f, 32.0f };
             for (int i = 0; i < xsVentSur.Length; i++)
-                InstanciarM2("Almacen_VentanaAlta", naveSur, new Vector3(xsVentSur[i], 5.65f, 35.64f), 180f, $"VentanaPoleaSur_{i}", conColision: false);
+                InstanciarM2("Almacen_VentanaAlta", naveSur, new Vector3(xsVentSur[i], 5.65f, 35.64f), 180f, $"VentanaPoleaSur_{i}", conColision: false, proyectarSombra: false);
 
             // Fachada este del paso entre naves (con portones corredizos y ventanales con polea mirando al oeste).
             MaterialesBase.Caja("MuroEstePaso", geo, 53.0f, 3.8f, 47.0f, 1.0f, 7.6f, 24.0f, piedraClara);
             MaterialesBase.Caja("ZocaloEstePaso", geo, 52.45f, 0.45f, 47.0f, 0.25f, 0.9f, 24.0f, piedra, false);
             InstanciarM2("Almacen_PortonCarril", geo, new Vector3(52.44f, 0f, 40.8f), -90f, "PortonPaso_A", conColision: false);
             InstanciarM2("Almacen_PortonCarril", geo, new Vector3(52.44f, 0f, 52.4f), -90f, "PortonPaso_B", conColision: false);
-            InstanciarM2("Almacen_VentanaAlta", geo, new Vector3(52.44f, 5.15f, 46.6f), -90f, "VentanaPaso_A", conColision: false);
+            InstanciarM2("Almacen_VentanaAlta", geo, new Vector3(52.44f, 5.15f, 46.6f), -90f, "VentanaPaso_A", conColision: false, proyectarSombra: false);
 
             // Callejón frigorífico vestido (tuberías de salmuera con válvulas, portón frío y ventanales altos).
             Transform callejon = MaterialesBase.Contenedor("Fachada Callejón Frigorífico", geo);
@@ -156,16 +163,18 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("ZocaloNorteCallejon", callejon, 15.8f, 0.50f, 65.96f, 37.5f, 1.0f, 0.28f, piedra, false);
             MaterialesBase.Caja("MuroOesteCallejon", callejon, -2.5f, 3.6f, 58.2f, 1.0f, 7.2f, 17.5f, piedra);
             // Tuberías de refrigeración con bridas y volantes de válvula sobre el muro norte del callejón.
+            Transform tuberiasFrio = MaterialesBase.Contenedor("TuberiasFrio", callejon);
             for (int t = 0; t < 2; t++)
             {
                 float ty = 3.25f + t * 0.58f;
-                MaterialesBase.Caja("TuberiaFrio_" + t, callejon, 14.5f, ty, 65.82f, 31.0f, 0.16f, 0.16f, hierro, false);
+                MaterialesBase.Caja("TuberiaFrio_" + t, tuberiasFrio, 14.5f, ty, 65.82f, 31.0f, 0.16f, 0.16f, hierro, false);
                 for (int b = 0; b < 7; b++)
-                    MaterialesBase.Caja($"BridaFrio_{t}_{b}", callejon, 1.5f + b * 4.5f, ty, 65.80f, 0.14f, 0.28f, 0.26f, laton, false);
+                    OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja($"BridaFrio_{t}_{b}", tuberiasFrio, 1.5f + b * 4.5f, ty, 65.80f, 0.14f, 0.28f, 0.26f, laton, false));
             }
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "TuberiasFrioM2", tuberiasFrio, tuberiasFrio.GetComponentsInChildren<MeshFilter>(false), _ => "T", contenedorLotes: tuberiasFrio, limpiarSobrantes: true);
             InstanciarM2("Almacen_PortonCarril", callejon, new Vector3(26.2f, 0f, 65.94f), 180f, "PortonCallejonFrio", conColision: false);
-            InstanciarM2("Almacen_VentanaAlta", callejon, new Vector3(7.6f, 4.55f, 65.94f), 180f, "VentanaCallejon_A", conColision: false);
-            InstanciarM2("Almacen_VentanaAlta", callejon, new Vector3(17.8f, 4.55f, 65.94f), 180f, "VentanaCallejon_B", conColision: false);
+            InstanciarM2("Almacen_VentanaAlta", callejon, new Vector3(7.6f, 4.55f, 65.94f), 180f, "VentanaCallejon_A", conColision: false, proyectarSombra: false);
+            InstanciarM2("Almacen_VentanaAlta", callejon, new Vector3(17.8f, 4.55f, 65.94f), 180f, "VentanaCallejon_B", conColision: false, proyectarSombra: false);
 
             // 4. Gran Nave Alta del Café (tres pórticos modulares de 13,5 m con vanos de 13,5 m centrados en Z = 69,5).
             //    Pilastras en Z = 63,5 y Z = 75,5: el saco de café monumental queda en el CENTRO exacto de la nave (Z = 69,3)
@@ -187,7 +196,7 @@ namespace PortSemblant.Edicion.Mundos
 
             // Nave trasera profunda detrás del vano abierto (suelo, estibas escalonadas, vigas y lucernario).
             Transform anexoCafe = MaterialesBase.Contenedor("Anexo Fondo Nave del Café", naveCafe);
-            MaterialesBase.Caja("SueloAnexoCafe", anexoCafe, 48.4f, -1.5f, 80.4f, 14.0f, 3.0f, 9.2f, m.Claro, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("SueloAnexoCafe", anexoCafe, 48.4f, -1.5f, 80.4f, 14.0f, 3.0f, 9.2f, m.Claro, false));
             MaterialesBase.Caja("MuroFondoAnexoCafe", anexoCafe, 48.4f, 4.2f, 84.6f, 14.0f, 8.4f, 0.8f, piedraClara, false);
             MaterialesBase.Caja("MuroOesteAnexoCafe", anexoCafe, 41.8f, 4.2f, 80.4f, 0.8f, 8.4f, 9.0f, piedra, false);
             MaterialesBase.Caja("MuroEsteAnexoCafe", anexoCafe, 55.0f, 4.2f, 80.4f, 0.8f, 8.4f, 9.0f, piedra, false);
@@ -199,9 +208,9 @@ namespace PortSemblant.Edicion.Mundos
 
             InstanciarM2("Almacen_PortonCarril", naveCafe, new Vector3(37.4f, 0f, 75.68f), 180f, "PortonNaveCafe_A", conColision: false);
             InstanciarM2("Almacen_PortonCarril", naveCafe, new Vector3(58.4f, 0f, 75.68f), 180f, "PortonNaveCafe_B", conColision: false);
-            InstanciarM2("Almacen_VentanaAlta", naveCafe, new Vector3(39.0f, 5.65f, 75.68f), 180f, "VentanaCafe_A", conColision: false);
-            InstanciarM2("Almacen_VentanaAlta", naveCafe, new Vector3(48.4f, 5.85f, 75.68f), 180f, "VentanaCafe_B", conColision: false);
-            InstanciarM2("Almacen_VentanaAlta", naveCafe, new Vector3(57.4f, 5.65f, 75.68f), 180f, "VentanaCafe_C", conColision: false);
+            InstanciarM2("Almacen_VentanaAlta", naveCafe, new Vector3(39.0f, 5.65f, 75.68f), 180f, "VentanaCafe_A", conColision: false, proyectarSombra: false);
+            InstanciarM2("Almacen_VentanaAlta", naveCafe, new Vector3(48.4f, 5.85f, 75.68f), 180f, "VentanaCafe_B", conColision: false, proyectarSombra: false);
+            InstanciarM2("Almacen_VentanaAlta", naveCafe, new Vector3(57.4f, 5.65f, 75.68f), 180f, "VentanaCafe_C", conColision: false, proyectarSombra: false);
 
             // Cierre arquitectónico oeste de la Nave Alta del Café (muro con vano abierto y patio de estiba al oeste)
             // para que la cámara libre 360° nunca vea un suelo vacío cortado al horizonte.
@@ -212,16 +221,18 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("ZocaloOesteCafeN", cierreOesteCafe, 33.9f, 0.55f, 74.0f, 0.25f, 1.1f, 4.6f, piedra, false);
             InstanciarM2("Almacen_EstibaSacos", cierreOesteCafe, new Vector3(29.8f, 0f, 71.2f), 84f, "EstibaPatioOesteCafe_A", conColision: false);
             InstanciarM2("Almacen_EstibaSacos", cierreOesteCafe, new Vector3(28.4f, 0f, 74.6f), 102f, "EstibaPatioOesteCafe_B", conColision: false);
-            MaterialesBase.Caja("SueloPatioOesteCafe", cierreOesteCafe, 24.5f, -1.5f, 72.5f, 18.0f, 3.0f, 14.0f, m.Claro, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("SueloPatioOesteCafe", cierreOesteCafe, 24.5f, -1.5f, 72.5f, 18.0f, 3.0f, 14.0f, m.Claro, false));
 
             // Correas longitudinales y cubierta con LUCERNARIO ABIERTO sobre el vano del saco de café
             // para que la luz de media mañana (36°, -38°) caiga en franjas limpias sobre el saco y el polvo del suelo.
+            Transform correasCafe = MaterialesBase.Contenedor("CorreasCafe", naveCafe);
             for (int k = 0; k < 4; k++)
             {
                 float dz = -4.2f + k * 2.8f;
                 float dy = 11.4f - Mathf.Abs(dz) * 0.48f;
-                MaterialesBase.Caja("CorreaCafe_" + k, naveCafe, 48.0f, dy, 69.5f + dz, 27.6f, 0.24f, 0.26f, maderaOsc, false);
+                MaterialesBase.Caja("CorreaCafe_" + k, correasCafe, 48.0f, dy, 69.5f + dz, 27.6f, 0.24f, 0.26f, maderaOsc, false);
             }
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "CorreasCafeM2", correasCafe, correasCafe.GetComponentsInChildren<MeshFilter>(false), _ => "C", contenedorLotes: correasCafe, limpiarSobrantes: true);
             Transform cubCafeN = MaterialesBase.Caja("CubiertaCafeNorte", naveCafe, 48.0f, 10.65f, 73.1f, 28.0f, 0.20f, 6.2f, hierro, false);
             cubCafeN.localRotation = Quaternion.Euler(26f, 0f, 0f);
             // Faldón sur dividido en tres tramos: extremos opacos y gran lucernario central acristalado sin sombra.
@@ -233,11 +244,13 @@ namespace PortSemblant.Edicion.Mundos
             Transform cubSurE = MaterialesBase.Caja("CubiertaCafeSurEste", naveCafe, 57.6f, 10.65f, 65.9f, 8.2f, 0.20f, 6.2f, hierro, false);
             cubSurE.localRotation = Quaternion.Euler(-26f, 0f, 0f);
             // Listones de celosía sobre el lucernario que recortan haces claros en el polvo del suelo.
+            Transform cabrios = MaterialesBase.Contenedor("CabriosLucernario", naveCafe);
             for (int r = 0; r < 5; r++)
             {
-                Transform liston = MaterialesBase.Caja("CabrioLucernario_" + r, naveCafe, 41.2f + r * 2.9f, 10.72f, 65.9f, 0.16f, 0.22f, 6.2f, hierro, false);
+                Transform liston = MaterialesBase.Caja("CabrioLucernario_" + r, cabrios, 41.2f + r * 2.9f, 10.72f, 65.9f, 0.16f, 0.22f, 6.2f, hierro, false);
                 liston.localRotation = Quaternion.Euler(-26f, 0f, 0f);
             }
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "CabriosCafeM2", cabrios, cabrios.GetComponentsInChildren<MeshFilter>(false), _ => "L", contenedorLotes: cabrios, limpiarSobrantes: true);
             MaterialesBase.Caja("LinternonCumbreraCafe", naveCafe, 48.0f, 13.35f, 69.5f, 27.6f, 0.28f, 2.4f, hierro, false);
 
             // 5. Módulos de muelle de carga en voladizo (entre los signos para nunca tapar encuadres).
@@ -248,19 +261,19 @@ namespace PortSemblant.Edicion.Mundos
             // 6. Grúas portuarias en el horizonte (una grúa articulada trabajando visible por encima de la Nave Sur al llegar
             //    y otra al norte de la Nave del Café), barcos en el canal, almacenes vecinos y colinas al fondo.
             Transform horizonte = MaterialesBase.Contenedor("Horizonte portuario", raiz);
-            MaterialesBase.Caja("ZocaloGruaLlegada", horizonte, 10.6f, 1.4f, 54.0f, 6.4f, 2.8f, 6.0f, piedra, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("ZocaloGruaLlegada", horizonte, 10.6f, 1.4f, 54.0f, 6.4f, 2.8f, 6.0f, piedra, false));
             CrearGruaArticulada(horizonte, "GruaArticulada_Llegada", new Vector3(10.6f, 2.8f, 54.0f), -136f, 16f, 0.22f, 0.45f, proyectarSombra: false);
             CrearGruaArticulada(horizonte, "GruaArticulada_NorteCafe", new Vector3(29.5f, 0f, 89.5f), -118f, 14f, 0.18f, 1.7f, proyectarSombra: false);
-            InstanciarM2("Almacen_GruaPuerto", horizonte, new Vector3(83.0f, 0f, 83.0f), -128f, "GruaPortuaria_Salida", conColision: false);
+            InstanciarM2("Almacen_GruaPuerto", horizonte, new Vector3(83.0f, 0f, 83.0f), -128f, "GruaPortuaria_Salida", conColision: false, proyectarSombra: false);
             InstanciarM2("Almacen_GruaPuerto", horizonte, new Vector3(64.0f, 0f, 10.5f), 148f, "GruaPortuaria_Canal", conColision: false, proyectarSombra: false);
 
-            FabricaDeModelos.Barco(horizonte, new Vector3(24.0f, -2.85f, 11.0f), 6f);
-            FabricaDeModelos.Barco(horizonte, new Vector3(-28.0f, -2.85f, 24.0f), 82f, proyectarSombra: false);
-            FabricaDeModelos.Almacen(horizonte, new Vector3(-24.0f, 0f, 52.0f), 90f);
-            FabricaDeModelos.Almacen(horizonte, new Vector3(66.0f, 0f, 44.0f), -90f);
-            FabricaDeModelos.Almacen(horizonte, new Vector3(20.5f, 0f, 72.5f), 90f);
-            FabricaDeModelos.Almacen(horizonte, new Vector3(21.5f, 0f, 84.5f), 12f);
-            MaterialesBase.Caja("TerrenoLejano", horizonte, 46f, -1.6f, 178f, 480f, 3f, 220f, m.Claro, false);
+            FabricaDeModelos.Barco(horizonte, new Vector3(24.0f, -2.85f, 11.0f), 6f, proyectarSombra: false, conColision: false);
+            FabricaDeModelos.Barco(horizonte, new Vector3(-28.0f, -2.85f, 24.0f), 82f, proyectarSombra: false, conColision: false);
+            FabricaDeModelos.Almacen(horizonte, new Vector3(-24.0f, 0f, 52.0f), 90f, conColision: false, proyectarSombra: false);
+            FabricaDeModelos.Almacen(horizonte, new Vector3(66.0f, 0f, 44.0f), -90f, conColision: false, proyectarSombra: false);
+            FabricaDeModelos.Almacen(horizonte, new Vector3(20.5f, 0f, 72.5f), 90f, conColision: false, proyectarSombra: false);
+            FabricaDeModelos.Almacen(horizonte, new Vector3(21.5f, 0f, 84.5f), 12f, conColision: false, proyectarSombra: false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("TerrenoLejano", horizonte, 46f, -1.6f, 178f, 480f, 3f, 220f, m.Claro, false));
             FabricaDeModelos.ColinasDeFondo(horizonte, new Vector3(42f, 0f, 286f));
 
             // 7. Estibas de sacos y cajas, polvo, sal y mesa de cambio de origen (primer término, medio y fondo).
@@ -358,16 +371,8 @@ namespace PortSemblant.Edicion.Mundos
 
         static void CrearFarolConLuz(Transform padre, Vector3 pos, float giroY, bool conLuz)
         {
-            Transform f = FabricaDeModelos.Farol(padre, pos, giroY);
-            if (!conLuz) return;
-            var luz = new GameObject("LuzFarol").AddComponent<Light>();
-            luz.transform.SetParent(f, false);
-            luz.transform.localPosition = new Vector3(0f, 2.85f, 0.35f);
-            luz.type = LightType.Point;
-            luz.intensity = 2.0f;
-            luz.range = 7.5f;
-            luz.color = new Color(1.0f, 0.93f, 0.80f, 1f);
-            luz.shadows = LightShadows.None;
+            // Los shaders de Port-Semblant solo muestrean GetMainLight(); las luces puntuales no aportan a la imagen.
+            FabricaDeModelos.Farol(padre, pos, giroY);
         }
 
         static void ConstruirCartelMercanciaYPizarraInspeccion(Transform raiz, MaterialesBase m)
@@ -399,7 +404,7 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("PostePizarraIzq", pizarraRaiz, -1.05f, 1.35f, 0.10f, 0.12f, 2.70f, 0.12f, maderaOsc);
             MaterialesBase.Caja("PostePizarraDer", pizarraRaiz, 1.05f, 1.35f, 0.10f, 0.12f, 2.70f, 0.12f, maderaOsc);
             MaterialesBase.Caja("TableroPizarra", pizarraRaiz, 0f, 1.75f, 0.06f, 2.25f, 1.75f, 0.09f, madera);
-            MaterialesBase.Caja("PapelDibujo", pizarraRaiz, 0f, 1.75f, -0.005f, 1.92f, 1.44f, 0.03f, m.Papel, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("PapelDibujo", pizarraRaiz, 0f, 1.75f, -0.005f, 1.92f, 1.44f, 0.03f, m.Papel, false));
 
             Transform dibujo = MaterialesBase.Contenedor("TintaInspeccion", pizarraRaiz);
             dibujo.localPosition = new Vector3(0f, 1.75f, -0.035f);
@@ -427,6 +432,8 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("CajaDibujoDer", dibujo, 0.64f, -0.37f, 0f, 0.045f, 0.32f, 0.018f, m.Oscuro, false);
             for (int k = 0; k < 3; k++)
                 MaterialesBase.Caja("RayaConteo_" + k, dibujo, -0.76f + k * 0.09f, -0.44f, 0f, 0.032f, 0.22f, 0.015f, m.Oscuro, false);
+            OptimizadorEscenas46.ApagarSombraEn(dibujo);
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "TintaInspeccionM2", dibujo, dibujo.GetComponentsInChildren<MeshFilter>(false), _ => "D", contenedorLotes: dibujo, limpiarSobrantes: true);
 
             // Habitante de inventario de perfil hacia la pizarra, apoyado sobre el atril (no mirando rígido de frente).
             HabitanteEnEscena hInv = MontarPersonajes.CrearHabitante(
@@ -474,11 +481,11 @@ namespace PortSemblant.Edicion.Mundos
 
             Transform hojaIzq = MaterialesBase.Contenedor("HojaIzquierda", salida);
             hojaIzq.localPosition = new Vector3(-3.25f, 0f, 0f);
-            ConstruirHojaRejaM2(hojaIzq, 1f, hierro);
+            ConstruirHojaRejaM2(hojaIzq, 1f, hierro, "Izq");
 
             Transform hojaDer = MaterialesBase.Contenedor("HojaDerecha", salida);
             hojaDer.localPosition = new Vector3(3.25f, 0f, 0f);
-            ConstruirHojaRejaM2(hojaDer, -1f, hierro);
+            ConstruirHojaRejaM2(hojaDer, -1f, hierro, "Der");
 
             var bloqueoGo = new GameObject("BloqueoSalida");
             bloqueoGo.layer = OclusionCamara.CapaIgnorarRayos;
@@ -498,6 +505,8 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Pieza(PrimitiveType.Sphere, "MedallonBaseHuellas", medUmbralPint, Vector3.zero, new Vector3(0.86f, 0.62f, 0.16f), m.Papel, false);
             MaterialesBase.Caja("MedallonHuellaA", medUmbralPint, -0.16f, -0.06f, -0.09f, 0.16f, 0.24f, 0.04f, m.Tinta, false);
             MaterialesBase.Caja("MedallonHuellaB", medUmbralPint, 0.16f, 0.08f, -0.09f, 0.16f, 0.24f, 0.04f, m.Tinta, false);
+            OptimizadorEscenas46.ApagarSombraEn(medUmbralPint);
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "MedallonM2_Umbral", medUmbralPint, medUmbralPint.GetComponentsInChildren<MeshFilter>(false), _ => "M", contenedorLotes: medUmbralPint, limpiarSobrantes: true);
             medUmbralPint.gameObject.SetActive(false);
 
             GameObject medImp = MaterialesBase.Lamina(MaterialesBase.Caja("MedallonImpreso_cafe", salida, 1.05f, 5.90f, -0.37f, 0.92f, 0.62f, 0.06f, m.Impreso, false), "medallon", haciaAtras: true).gameObject;
@@ -505,6 +514,7 @@ namespace PortSemblant.Edicion.Mundos
             medPint.localPosition = new Vector3(1.05f, 5.90f, -0.37f);
             MaterialesBase.Pieza(PrimitiveType.Sphere, "MedallonSaco", medPint, Vector3.zero, new Vector3(0.84f, 0.66f, 0.18f), saco, false);
             MaterialesBase.Caja("MedallonAtadura", medPint, 0f, 0.26f, -0.05f, 0.34f, 0.08f, 0.10f, m.Papel, false);
+            OptimizadorEscenas46.ApagarSombraEn(medPint);
             medPint.gameObject.SetActive(false);
 
             var medallones = new[]
@@ -522,7 +532,7 @@ namespace PortSemblant.Edicion.Mundos
             compSalida.ConfigurarDestino("Pasaje", enDireccionLocal: true, distLocal: 1.4f, anchoLocal: 4.0f, abiertaSiempre: false);
         }
 
-        static void ConstruirHojaRejaM2(Transform pivote, float direccion, Material hierro)
+        static void ConstruirHojaRejaM2(Transform pivote, float direccion, Material hierro, string sufijo)
         {
             const float ancho = 3.15f;
             MaterialesBase.Caja("BarraSup", pivote, direccion * ancho * 0.5f, 3.7f, 0f, ancho, 0.14f, 0.12f, hierro, false);
@@ -530,6 +540,7 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("BarraInf", pivote, direccion * ancho * 0.5f, 0.25f, 0f, ancho, 0.14f, 0.12f, hierro, false);
             for (int i = 0; i <= 5; i++)
                 MaterialesBase.Caja("Barrote_" + i, pivote, direccion * (0.22f + i * 0.55f), 2.0f, 0f, 0.08f, 3.6f, 0.08f, hierro, false);
+            OptimizadorEscenas46.CombinarPorZonas("Almacenes", "HojaRejaM2_" + sufijo, pivote, pivote.GetComponentsInChildren<MeshFilter>(false), _ => sufijo, contenedorLotes: pivote, limpiarSobrantes: true);
         }
     }
 }

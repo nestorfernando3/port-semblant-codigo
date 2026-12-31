@@ -1,0 +1,6 @@
+<linker>
+  <!-- Preserva tipos serializables (JsonUtility), metodos [RuntimeInitializeOnLoadMethod] y componentes del juego -->
+  <assembly fullname="PortSemblant.Runtime" preserve="all"/>
+  <!-- El sistema de entrada crea mandos, teclas y procesadores por reflexión -->
+  <assembly fullname="Unity.InputSystem" preserve="all"/>
+</linker>

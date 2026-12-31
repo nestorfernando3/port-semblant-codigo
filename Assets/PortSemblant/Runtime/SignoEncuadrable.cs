@@ -18,6 +18,7 @@ namespace PortSemblant
         [SerializeField, Range(30f, 70f)] float campoMaximoSiHayMuro = 56f;
 
         static readonly List<SignoEncuadrable> activos = new();
+        static int versionActivos;
         static readonly float[] desviosVista = { 0f, 12f, -12f, 20f, -20f };
         static readonly RaycastHit[] impactosRayo = new RaycastHit[64];
         static readonly RaycastHit[] impactosEsfera = new RaycastHit[64];
@@ -25,7 +26,15 @@ namespace PortSemblant
         static readonly List<Collider> collidersBuffer = new(16);
         readonly List<Transform> elementosDinamicos = new();
         readonly List<Vector3> esquinasBuffer = new(64);
+        readonly List<Vector3> objetivosRayoBuffer = new(12);
         bool usarElementosDinamicos;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ReiniciarEstaticos()
+        {
+            activos.Clear();
+            versionActivos = 0;
+        }
 
         bool tieneCacheCuadro;
         float cacheAspecto;
@@ -38,13 +47,25 @@ namespace PortSemblant
         Quaternion cacheRot;
         float cacheFov;
 
+        bool encuadreDesactivado;
+
         public static IReadOnlyList<SignoEncuadrable> Activos => activos;
+        public static int VersionActivos => versionActivos;
         public IReadOnlyList<Transform> Elementos => elementos;
         public bool TieneCuadroDinamico => usarElementosDinamicos && elementosDinamicos.Count > 0;
         public Vector3 CentroActivacionMundo => transform.TransformPoint(centroActivacion);
         public float RadioActivacion => radioActivacion;
         public float MargenPantalla => margenPantalla;
-        public bool EncuadreDesactivado { get; set; }
+        public bool EncuadreDesactivado
+        {
+            get => encuadreDesactivado;
+            set
+            {
+                if (encuadreDesactivado == value) return;
+                encuadreDesactivado = value;
+                versionActivos++;
+            }
+        }
 
         /// <summary>
         /// Sustituye temporalmente los elementos encuadrados (por ejemplo al seguir huellas de Rastrear fuera del primer cuadro).
@@ -53,7 +74,16 @@ namespace PortSemblant
         public void FijarElementosDinamicos(IEnumerable<Transform> visibles)
         {
             elementosDinamicos.Clear();
-            if (visibles != null)
+            if (visibles is IReadOnlyList<Transform> lista)
+            {
+                for (int i = 0; i < lista.Count; i++)
+                {
+                    Transform t = lista[i];
+                    if (t && !elementosDinamicos.Contains(t))
+                        elementosDinamicos.Add(t);
+                }
+            }
+            else if (visibles != null)
             {
                 foreach (Transform t in visibles)
                     if (t && !elementosDinamicos.Contains(t))
@@ -79,7 +109,8 @@ namespace PortSemblant
                     if (activos[i]) destino.Add(activos[i]);
                 return;
             }
-            destino.AddRange(FindObjectsByType<SignoEncuadrable>(FindObjectsSortMode.None));
+            if (!Application.isPlaying)
+                destino.AddRange(FindObjectsByType<SignoEncuadrable>(FindObjectsSortMode.None));
         }
 
         public void Preparar(
@@ -101,6 +132,17 @@ namespace PortSemblant
             Vector3 d = puntoMundo - CentroActivacionMundo;
             d.y = 0f;
             return d.sqrMagnitude <= radioActivacion * radioActivacion;
+        }
+
+        public bool TryDistanciaHorizontalCuadradaSiAlAlcance(Vector3 puntoMundo, out float distSq)
+        {
+            distSq = float.PositiveInfinity;
+            if (EncuadreDesactivado) return false;
+            Vector3 centro = CentroActivacionMundo;
+            float dx = puntoMundo.x - centro.x;
+            float dz = puntoMundo.z - centro.z;
+            distSq = dx * dx + dz * dz;
+            return distSq <= radioActivacion * radioActivacion;
         }
 
         public float DistanciaHorizontal(Vector3 puntoMundo)
@@ -139,10 +181,9 @@ namespace PortSemblant
             if (vistaBase.sqrMagnitude < 0.0001f) vistaBase = transform.forward;
             vistaBase.Normalize();
 
-            Vector3 origen = RecogerEsquinas(esquinasBuffer);
+            Vector3 origen = RecogerEsquinas(esquinasBuffer, objetivosRayoBuffer);
 
-            Vector3 vistaElegida = ElegirVistaDespejada(vistaBase, esquinasBuffer, origen, aspecto, mascaraObstaculos, ignorar);
-            CalcularParaVista(vistaElegida, esquinasBuffer, origen, aspecto, mascaraObstaculos, ignorar,
+            ElegirVistaDespejada(vistaBase, esquinasBuffer, objetivosRayoBuffer, origen, aspecto, mascaraObstaculos, ignorar,
                 out posicion, out rotacion, out fov);
 
             tieneCacheCuadro = true;
@@ -188,25 +229,33 @@ namespace PortSemblant
             }
         }
 
-        Vector3 ElegirVistaDespejada(
-            Vector3 vistaBase, List<Vector3> esquinas, Vector3 origen,
-            float aspecto, LayerMask mascaraObstaculos, Transform ignorar)
+        void ElegirVistaDespejada(
+            Vector3 vistaBase, List<Vector3> esquinas, List<Vector3> objetivosRayo, Vector3 origen,
+            float aspecto, LayerMask mascaraObstaculos, Transform ignorar,
+            out Vector3 mejorPos, out Quaternion mejorRot, out float mejorFov)
         {
-            Vector3 mejorVista = vistaBase;
+            mejorPos = Vector3.zero;
+            mejorRot = Quaternion.identity;
+            mejorFov = campoDeVision;
             float mejorPuntaje = float.NegativeInfinity;
 
             for (int i = 0; i < desviosVista.Length; i++)
             {
                 Vector3 vista = (Quaternion.AngleAxis(desviosVista[i], Vector3.up) * vistaBase).normalized;
                 CalcularParaVista(vista, esquinas, origen, aspecto, mascaraObstaculos, ignorar,
-                    out Vector3 pos, out _, out float fovUsado);
+                    out Vector3 pos, out Quaternion rot, out float fovUsado);
 
-                bool libreDeMuros = mascaraObstaculos.value == 0 || ElementosSinObstaculoExterno(pos, mascaraObstaculos, ignorar);
+                bool libreDeMuros = mascaraObstaculos.value == 0 || !ObstaculoExternoEnPuntos(pos, objetivosRayo, mascaraObstaculos, ignorar);
                 float holguraFigura = DistanciaFiguraAlEje(pos, origen, ignorar);
                 bool figuraLibre = holguraFigura >= 1.15f;
 
                 if (libreDeMuros && figuraLibre && fovUsado <= campoDeVision + 0.5f)
-                    return vista;
+                {
+                    mejorPos = pos;
+                    mejorRot = rot;
+                    mejorFov = fovUsado;
+                    return;
+                }
 
                 float puntaje = (libreDeMuros ? 100f : 0f)
                                 + Mathf.Min(holguraFigura, 2.5f) * 12f
@@ -215,10 +264,11 @@ namespace PortSemblant
                 if (puntaje > mejorPuntaje)
                 {
                     mejorPuntaje = puntaje;
-                    mejorVista = vista;
+                    mejorPos = pos;
+                    mejorRot = rot;
+                    mejorFov = fovUsado;
                 }
             }
-            return mejorVista;
         }
 
         void CalcularParaVista(
@@ -281,18 +331,35 @@ namespace PortSemblant
                 if (!activosCuadro[i]) continue;
                 Bounds b = LimitesDeElemento(activosCuadro[i]);
                 Vector3 destino = new(b.center.x, Mathf.Lerp(b.center.y, b.max.y, 0.2f), b.center.z);
-                Vector3 vec = destino - desdeCamara;
-                float dist = vec.magnitude;
-                if (dist < 0.05f) continue;
+                Collider col = ObstaculoEnRayo(desdeCamara, destino, mascara, ignorar);
+                if (col) return col;
+            }
+            return null;
+        }
 
-                int n = Physics.RaycastNonAlloc(desdeCamara, vec / dist, impactosRayo, dist, mascara, QueryTriggerInteraction.Ignore);
-                for (int h = 0; h < n; h++)
-                {
-                    Collider col = impactosRayo[h].collider;
-                    if (!col || col.transform.IsChildOf(transform)) continue;
-                    if (ignorar && (col.transform == ignorar || col.transform.IsChildOf(ignorar))) continue;
-                    return col;
-                }
+        Collider ObstaculoExternoEnPuntos(Vector3 desdeCamara, List<Vector3> destinos, LayerMask mascara, Transform ignorar)
+        {
+            for (int i = 0; i < destinos.Count; i++)
+            {
+                Collider col = ObstaculoEnRayo(desdeCamara, destinos[i], mascara, ignorar);
+                if (col) return col;
+            }
+            return null;
+        }
+
+        Collider ObstaculoEnRayo(Vector3 desdeCamara, Vector3 destino, LayerMask mascara, Transform ignorar)
+        {
+            Vector3 vec = destino - desdeCamara;
+            float dist = vec.magnitude;
+            if (dist < 0.05f) return null;
+
+            int n = Physics.RaycastNonAlloc(desdeCamara, vec / dist, impactosRayo, dist, mascara, QueryTriggerInteraction.Ignore);
+            for (int h = 0; h < n; h++)
+            {
+                Collider col = impactosRayo[h].collider;
+                if (!col || col.transform.IsChildOf(transform)) continue;
+                if (ignorar && (col.transform == ignorar || col.transform.IsChildOf(ignorar))) continue;
+                return col;
             }
             return null;
         }
@@ -344,16 +411,19 @@ namespace PortSemblant
             return tiene ? limites : new Bounds(elemento.position, Vector3.one * 0.3f);
         }
 
-        Vector3 RecogerEsquinas(List<Vector3> destino)
+        Vector3 RecogerEsquinas(List<Vector3> destino, List<Vector3> objetivosRayo)
         {
             destino.Clear();
+            objetivosRayo.Clear();
             IReadOnlyList<Transform> activosCuadro = ObtenerElementosParaCuadro();
             if (activosCuadro != null && activosCuadro.Count > 0)
             {
                 for (int i = 0; i < activosCuadro.Count; i++)
                 {
                     if (!activosCuadro[i]) continue;
-                    AgregarEsquinas(LimitesDeElemento(activosCuadro[i]), destino);
+                    Bounds b = LimitesDeElemento(activosCuadro[i]);
+                    AgregarEsquinas(b, destino);
+                    objetivosRayo.Add(new Vector3(b.center.x, Mathf.Lerp(b.center.y, b.max.y, 0.2f), b.center.z));
                 }
             }
             if (destino.Count == 0)
@@ -434,8 +504,21 @@ namespace PortSemblant
             return hallado;
         }
 
-        void OnEnable() { tieneCacheCuadro = false; if (!activos.Contains(this)) activos.Add(this); }
-        void OnDisable() { tieneCacheCuadro = false; activos.Remove(this); }
+        void OnEnable()
+        {
+            tieneCacheCuadro = false;
+            if (!activos.Contains(this))
+            {
+                activos.Add(this);
+                versionActivos++;
+            }
+        }
+
+        void OnDisable()
+        {
+            tieneCacheCuadro = false;
+            if (activos.Remove(this)) versionActivos++;
+        }
 
         void OnDrawGizmosSelected()
         {

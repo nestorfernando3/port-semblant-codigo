@@ -194,13 +194,28 @@ namespace PortSemblant.Mercado
                 rendererHueco.receiveShadows = false;
             }
 
-            materialHueco.mainTexture = texturaDibujo;
-            rendererHueco.GetPropertyBlock(bloqueHueco);
-            bloqueHueco.SetFloat(IdModoHueco, 1f);
-            bloqueHueco.SetFloat(IdOpacidadHueco, Mathf.Clamp01(intensidad));
-            rendererHueco.SetPropertyBlock(bloqueHueco);
+            Texture2D texActual = texturaDibujo;
+            if (ultimaTexturaHueco != texActual)
+            {
+                ultimaTexturaHueco = texActual;
+                materialHueco.mainTexture = texActual;
+            }
+            float opacidad = Mathf.Clamp01(intensidad);
+            if (!huecoBloqueInicializado || Mathf.Abs(opacidad - ultimaIntensidadHueco) > 0.002f)
+            {
+                huecoBloqueInicializado = true;
+                ultimaIntensidadHueco = opacidad;
+                rendererHueco.GetPropertyBlock(bloqueHueco);
+                bloqueHueco.SetFloat(IdModoHueco, 1f);
+                bloqueHueco.SetFloat(IdOpacidadHueco, opacidad);
+                rendererHueco.SetPropertyBlock(bloqueHueco);
+            }
             if (!huecoGo.activeSelf) huecoGo.SetActive(true);
         }
+
+        Texture2D ultimaTexturaHueco;
+        float ultimaIntensidadHueco = -1f;
+        bool huecoBloqueInicializado;
 
         Transform anclaLetrero;
 
@@ -228,6 +243,9 @@ namespace PortSemblant.Mercado
             if (anclaLetrero) Object.Destroy(anclaLetrero.gameObject);
             huecoGo = null;
             materialHueco = null;
+            ultimaTexturaHueco = null;
+            ultimaIntensidadHueco = -1f;
+            huecoBloqueInicializado = false;
         }
 
         public int RegistrarContenta()

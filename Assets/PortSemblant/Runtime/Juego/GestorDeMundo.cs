@@ -18,6 +18,11 @@ namespace PortSemblant.Juego
     /// </summary>
     public sealed class GestorDeMundo : MonoBehaviour
     {
+        public static GestorDeMundo Instancia { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ReiniciarInstancia() => Instancia = null;
+
         [SerializeField] DatosDeMundo[] mundos = Array.Empty<DatosDeMundo>();
         [SerializeField] CargadorDeZonas cargador;
         [SerializeField] CamaraCompuesta camara;
@@ -34,6 +39,14 @@ namespace PortSemblant.Juego
         GramaticaDelSigno gramatica;
         SalidaDeMundo salidaActiva;
         ControladorDeGramatica controlador;
+        HiloDeTinta hiloFiguraCache;
+        bool avisoSimulacroBuscado;
+        CapacidadesDeLinea capacidadesLineaCache = CapacidadesDeLinea.Tirar;
+        string cacheCapIdMundo;
+        int cacheCapVisitados = -1;
+        int cacheCapCompletados = -1;
+        int cacheCapSignos = -1;
+        DatosDeProgreso cacheCapProgreso;
         MenuDePartida menu;
         GuiaInicial guia;
         VinetasDeInicio vinetas;
@@ -118,8 +131,43 @@ namespace PortSemblant.Juego
         public ServicioAyudaDeBarrio AyudaDeBarrio => ayudaDeBarrio;
         public AvisoAccionDeBarrio AvisoAccionDeBarrio => avisoAccionDeBarrio;
         public GloboDePapelComun GlobosDeBarrio => globosDeBarrio;
-        public CapacidadesDeLinea CapacidadesLineaActuales =>
-            AprendizajeDeLinea.CapacidadesParaMundo(mundoActivo ? mundoActivo.idMundo : string.Empty, estadoPartida);
+        public CapacidadesDeLinea CapacidadesLineaActuales
+        {
+            get
+            {
+                string idMundo = mundoActivo ? mundoActivo.idMundo : string.Empty;
+                int vis = estadoPartida?.mundosVisitados?.Count ?? 0;
+                int comp = estadoPartida?.mundosCompletados?.Count ?? 0;
+                int sig = estadoPartida?.signosRehechos?.Count ?? 0;
+                if (ReferenceEquals(cacheCapProgreso, estadoPartida)
+                    && string.Equals(cacheCapIdMundo, idMundo, StringComparison.Ordinal)
+                    && cacheCapVisitados == vis
+                    && cacheCapCompletados == comp
+                    && cacheCapSignos == sig)
+                {
+                    return capacidadesLineaCache;
+                }
+                cacheCapProgreso = estadoPartida;
+                cacheCapIdMundo = idMundo;
+                cacheCapVisitados = vis;
+                cacheCapCompletados = comp;
+                cacheCapSignos = sig;
+                capacidadesLineaCache = AprendizajeDeLinea.CapacidadesParaMundo(idMundo, estadoPartida);
+                return capacidadesLineaCache;
+            }
+        }
+
+        HiloDeTinta ObtenerHiloFigura()
+        {
+            if (!hiloFiguraCache && figura)
+                hiloFiguraCache = figura.GetComponentInChildren<HiloDeTinta>(true);
+            return hiloFiguraCache;
+        }
+
+        void Awake()
+        {
+            Instancia = this;
+        }
 
         public void Preparar(
             DatosDeMundo[] datosMundos, CargadorDeZonas c, CamaraCompuesta cam,
@@ -158,7 +206,7 @@ namespace PortSemblant.Juego
             if (figura) sueloSeguro?.NotificarRecolocacion(figura.transform.position);
 
             controlador = GetComponent<ControladorDeGramatica>() ?? gameObject.AddComponent<ControladorDeGramatica>();
-            HiloDeTinta hilo = figura ? figura.GetComponentInChildren<HiloDeTinta>() : null;
+            HiloDeTinta hilo = ObtenerHiloFigura();
             controlador.Preparar(this, camara, hilo);
             controlador.AlternarTrazado = OpcionesDelJuego.AlternarTrazado;
             controlador.AlCambiarDebilidad -= AlCambiarDebilidadVinculo;
@@ -211,6 +259,7 @@ namespace PortSemblant.Juego
 
         void OnDestroy()
         {
+            if (Instancia == this) Instancia = null;
             DesactivarJuegoDeBarrioActivo();
             controlDeLinea?.Dispose();
             if (controlador) controlador.AlCambiarDebilidad -= AlCambiarDebilidadVinculo;
@@ -219,7 +268,11 @@ namespace PortSemblant.Juego
 
         void AlCambiarDebilidadVinculo(float valor)
         {
-            if (!avisoSimulacro) avisoSimulacro = FindAnyObjectByType<AvisoSimulacro>();
+            if (!avisoSimulacro && !avisoSimulacroBuscado)
+            {
+                avisoSimulacroBuscado = true;
+                avisoSimulacro = FindAnyObjectByType<AvisoSimulacro>();
+            }
             if (avisoSimulacro) avisoSimulacro.Valor = valor;
         }
 
@@ -255,6 +308,8 @@ namespace PortSemblant.Juego
             indiceElementos.Clear();
             salidasDelMundo.Clear();
             salidaActiva = null;
+            avisoSimulacroBuscado = false;
+            cacheCapVisitados = -1;
 
             if (mundos == null || mundos.Length == 0) return;
             indiceMundoActivo = Mathf.Clamp(indiceMundo, 0, mundos.Length - 1);
@@ -476,7 +531,8 @@ namespace PortSemblant.Juego
 
         void SincronizarCapacidadesDeLineaEnHilo()
         {
-            HiloDeTinta hilo = figura ? figura.GetComponentInChildren<HiloDeTinta>(true) : null;
+            cacheCapVisitados = -1;
+            HiloDeTinta hilo = ObtenerHiloFigura();
             CapacidadesDeLinea caps = CapacidadesLineaActuales;
             if (hilo) hilo.CapacidadesAprendidas = caps;
             if (contextoBarrioActivo != null) contextoBarrioActivo.CapacidadesLinea = caps;
@@ -493,6 +549,9 @@ namespace PortSemblant.Juego
         static IJuegoDeBarrio BuscarJuegoDeBarrioEnEscena(string idMundo)
         {
             if (string.IsNullOrWhiteSpace(idMundo)) return null;
+            IJuegoDeBarrio registrada = JuegoDeBarrioBase.BuscarInstanciaPorMundo(idMundo);
+            if (registrada != null) return registrada;
+
             MonoBehaviour[] todos = FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None);
             for (int i = 0; i < todos.Length; i++)
             {
@@ -512,7 +571,7 @@ namespace PortSemblant.Juego
             controlDeLinea ??= new ControlDeLinea();
             controlDeLinea.Habilitar();
 
-            HiloDeTinta hilo = figura ? figura.GetComponentInChildren<HiloDeTinta>(true) : null;
+            HiloDeTinta hilo = ObtenerHiloFigura();
             Camera camEscena = camara ? camara.GetComponent<Camera>() : Camera.main;
             CapacidadesDeLinea caps = CapacidadesLineaActuales;
             if (hilo) hilo.CapacidadesAprendidas = caps;
@@ -985,7 +1044,7 @@ namespace PortSemblant.Juego
                 if (ayudaDeBarrio) ayudaDeBarrio.OcultarTodo();
                 if (avisoAccionDeBarrio) avisoAccionDeBarrio.Ocultar();
                 if (globosDeBarrio) globosDeBarrio.Ocultar();
-                HiloDeTinta hilo = figura ? figura.GetComponentInChildren<HiloDeTinta>(true) : null;
+                HiloDeTinta hilo = ObtenerHiloFigura();
                 if (hilo) hilo.LimpiarAccionDeBarrio();
                 AlVolverATitulo?.Invoke();
 
@@ -1704,7 +1763,7 @@ namespace PortSemblant.Juego
             movimiento?.ReiniciarVelocidadVertical();
             Physics.SyncTransforms();
             if (figura.CuerpoDeTinta) figura.CuerpoDeTinta.Recolocar(limpiarMarcas: true);
-            HiloDeTinta hilo = figura.GetComponentInChildren<HiloDeTinta>();
+            HiloDeTinta hilo = ObtenerHiloFigura();
             if (hilo)
             {
                 hilo.AnclaExterna = null;

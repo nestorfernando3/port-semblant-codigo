@@ -13,7 +13,7 @@
 
 <p align="center"><img src="docs/vuelve-el-color.gif" width="100%" alt="Tres lugares de la ciudad pasan del gris al color cuando su letrero vuelve a quien lo usa"></p>
 
-Este repositorio contiene el proyecto de Unity de la versión 1.0.0 para Mac: código, escenas, shaders, modelos, sonido y música, junto con los scripts que generan buena parte de los recursos.
+Este repositorio contiene el proyecto de Unity de la versión 1.1.0 para Mac ([registro de cambios](CHANGELOG.md)): código, escenas, shaders, modelos, sonido y música, junto con los scripts que generan buena parte de los recursos.
 
 ## Abrir y compilar
 

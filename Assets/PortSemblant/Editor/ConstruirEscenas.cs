@@ -79,6 +79,7 @@ namespace PortSemblant.Edicion
                 Scene escenaMundo = EditorSceneManager.OpenScene(Carpeta + nombre + ".unity", OpenSceneMode.Single);
                 ConstruirSonidoMundos.MontarMundoEnEscena(escenaMundo);
                 ConstruirAzoteas.AplicarA(escenaMundo);
+                OptimizadorEscenas46.AplicarHigieneDeEscena(escenaMundo);
                 EditorSceneManager.SaveScene(escenaMundo);
             }
 
@@ -86,6 +87,7 @@ namespace PortSemblant.Edicion
             {
                 Scene escenaRegreso = EditorSceneManager.OpenScene(Carpeta + "Regreso.unity", OpenSceneMode.Single);
                 ConstruirSonidoMundos.MontarRegresoEnEscena(escenaRegreso);
+                OptimizadorEscenas46.AplicarHigieneDeEscena(escenaRegreso);
                 EditorSceneManager.SaveScene(escenaRegreso);
             }
 
@@ -106,7 +108,10 @@ namespace PortSemblant.Edicion
                     ConstruirAzoteas.AplicarA(s);
                 }
                 if (s.name == "Base" || s.name == "Muelle" || s.name == "Mercado")
+                {
+                    OptimizadorEscenas46.AplicarHigieneDeEscena(s);
                     EditorSceneManager.SaveScene(s);
+                }
             }
         }
 

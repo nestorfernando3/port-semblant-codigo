@@ -152,6 +152,11 @@ namespace PortSemblant.Azoteas
             EvaluarYAplicar(OpcionesDelJuego.ReducirMovimiento);
         }
 
+        Camera camCache;
+        bool poseReducidaAplicada;
+        float ultimoPesoSaludoAplicado = -1f;
+        const float DistanciaDormirParejaCuad = 42f * 42f;
+
         void LateUpdate()
         {
             if (forzadoParaCaptura) return;
@@ -165,15 +170,27 @@ namespace PortSemblant.Azoteas
                 // Con movimiento reducido: dos composiciones fijas (trabajo o bienvenida) con transición discreta sin vaivén.
                 float destino = figuraPresente ? 1f : 0f;
                 pesoSaludo = Mathf.MoveTowards(pesoSaludo, destino, dt * 3.5f);
-            }
-            else
-            {
-                tiempo += dt;
-                float destino = figuraPresente ? 1f : 0f;
-                pesoSaludo = Mathf.MoveTowards(pesoSaludo, destino, dt * 1.45f);
+                if (poseReducidaAplicada && Mathf.Abs(pesoSaludo - ultimoPesoSaludoAplicado) < 0.0001f)
+                    return;
+                EvaluarYAplicar(true);
+                poseReducidaAplicada = true;
+                ultimoPesoSaludoAplicado = pesoSaludo;
+                return;
             }
 
-            EvaluarYAplicar(reducir);
+            poseReducidaAplicada = false;
+            tiempo += dt;
+            float destinoVivo = figuraPresente ? 1f : 0f;
+            pesoSaludo = Mathf.MoveTowards(pesoSaludo, destinoVivo, dt * 1.45f);
+
+            if (!figuraPresente && pesoSaludo <= 0.001f)
+            {
+                if (!camCache || !camCache.isActiveAndEnabled) camCache = Camera.main;
+                if (camCache && (camCache.transform.position - transform.position).sqrMagnitude > DistanciaDormirParejaCuad)
+                    return;
+            }
+
+            EvaluarYAplicar(false);
         }
 
         void AsegurarInicializado()
@@ -243,8 +260,6 @@ namespace PortSemblant.Azoteas
         void EvaluarYAplicar(bool reducir)
         {
             if (esqA == null || esqB == null) return;
-            OcultarObjetosPrefab(esqA);
-            OcultarObjetosPrefab(esqB);
 
             // Con movimiento reducido fijamos t = 0,85 s (composición equilibrada clara y legible).
             float t = reducir ? 0.85f : tiempo;
@@ -347,8 +362,8 @@ namespace PortSemblant.Azoteas
                 return false;
             if (!figuraPresente)
             {
-                Camera cam = Camera.main;
-                if (cam && (cam.transform.position - sabana.transform.position).sqrMagnitude > DistanciaMaximaSabanaCuad)
+                if (!camCache || !camCache.isActiveAndEnabled) camCache = Camera.main;
+                if (camCache && (camCache.transform.position - sabana.transform.position).sqrMagnitude > DistanciaMaximaSabanaCuad)
                     return false;
             }
             return true;

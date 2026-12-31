@@ -50,6 +50,15 @@ namespace PortSemblant.Silueta
         float inclinacionCaminarGrados;
         float anguloBrazoActual;
         float anguloPiernaActual = 16f;
+        bool construidoListo;
+        bool posturaAplicada;
+        float ultDespVertical = float.NaN;
+        float ultGiroY = float.NaN;
+        float ultInclinacion = float.NaN;
+        float ultAnguloBrazo = float.NaN;
+        float ultAnguloPierna = float.NaN;
+        Mesh mallaAroCache;
+        float mayorHuecoCache = -1f;
 
         public bool CirculoCerrado => CalcularMayorHuecoAngularRadianes() < 0.35f;
         public float AperturaCirculo
@@ -114,6 +123,10 @@ namespace PortSemblant.Silueta
             matCrema = crema;
             matMostaza = mostaza;
             esPrefabPersistido = true;
+            construidoListo = false;
+            posturaAplicada = false;
+            mallaAroCache = null;
+            mayorHuecoCache = -1f;
             AplicarOrientacion();
             AplicarAccesorioPorModo(modoAccesorio);
         }
@@ -121,8 +134,12 @@ namespace PortSemblant.Silueta
         /// <summary>Construye la geometría impresa plana si el componente se añadió en tiempo de ejecución o prueba.</summary>
         public void AsegurarConstruido()
         {
+            if (construidoListo && raizVisual && matNegro && matCarmin && matCrema && matMostaza)
+                return;
+
             if (raizVisual && matNegro && matCarmin && matCrema && matMostaza)
             {
+                construidoListo = true;
                 AplicarOrientacion();
                 AplicarAccesorioPorModo(modoAccesorio);
                 return;
@@ -200,6 +217,7 @@ namespace PortSemblant.Silueta
             AplicarOrientacion();
             AplicarAccesorioPorModo(modoAccesorio);
             AplicarAccesibilidad(OpcionesDelJuego.ReducirMovimiento, OpcionesDelJuego.Contraste == ContrasteDeTinta.Alto);
+            construidoListo = true;
         }
 
         public void FijarVisible(bool mostrar)
@@ -218,10 +236,15 @@ namespace PortSemblant.Silueta
         public void AplicarAccesorioPorModo(ModoSilueta modo)
         {
             modoAccesorio = modo;
-            if (accesorioAlmacenes) accesorioAlmacenes.SetActive(modo == ModoSilueta.HuellasAlmacenes);
-            if (accesorioPasaje) accesorioPasaje.SetActive(modo == ModoSilueta.RecortePasaje);
-            if (accesorioCiudadAlta) accesorioCiudadAlta.SetActive(modo == ModoSilueta.FirmasCiudadAlta);
-            if (accesorioBarrioViejo) accesorioBarrioViejo.SetActive(modo == ModoSilueta.EcoBarrioViejo);
+            EstablecerActivoSiCambia(accesorioAlmacenes, modo == ModoSilueta.HuellasAlmacenes);
+            EstablecerActivoSiCambia(accesorioPasaje, modo == ModoSilueta.RecortePasaje);
+            EstablecerActivoSiCambia(accesorioCiudadAlta, modo == ModoSilueta.FirmasCiudadAlta);
+            EstablecerActivoSiCambia(accesorioBarrioViejo, modo == ModoSilueta.EcoBarrioViejo);
+        }
+
+        static void EstablecerActivoSiCambia(GameObject go, bool activo)
+        {
+            if (go && go.activeSelf != activo) go.SetActive(activo);
         }
 
         public void AplicarAccesibilidad(bool reducirMovimiento, bool contrasteAlto)
@@ -229,11 +252,15 @@ namespace PortSemblant.Silueta
             movimientoReducidoActual = reducirMovimiento;
             contrasteAltoActual = contrasteAlto;
 
-            if (grupoContornoAltoContraste)
+            if (grupoContornoAltoContraste && grupoContornoAltoContraste.gameObject.activeSelf != contrasteAlto)
                 grupoContornoAltoContraste.gameObject.SetActive(contrasteAlto);
 
             if (rendererDiscoCentro && matCrema && matMostaza)
-                rendererDiscoCentro.sharedMaterial = contrasteAlto ? matCrema : matMostaza;
+            {
+                Material objetivo = contrasteAlto ? matCrema : matMostaza;
+                if (rendererDiscoCentro.sharedMaterial != objetivo)
+                    rendererDiscoCentro.sharedMaterial = objetivo;
+            }
 
             if (reducirMovimiento)
             {
@@ -285,6 +312,8 @@ namespace PortSemblant.Silueta
             if (!rendererAroCerrado) return Mathf.PI * 2f;
             var mf = rendererAroCerrado.GetComponent<MeshFilter>();
             if (!mf || !mf.sharedMesh) return Mathf.PI * 2f;
+            if (mallaAroCache == mf.sharedMesh && mayorHuecoCache >= 0f)
+                return mayorHuecoCache;
 
             Vector3[] verts = mf.sharedMesh.vertices;
             if (verts == null || verts.Length < 6) return Mathf.PI * 2f;
@@ -306,6 +335,8 @@ namespace PortSemblant.Silueta
                 mayorHueco = Mathf.Max(mayorHueco, angulos[i] - angulos[i - 1]);
             float cierre = (Mathf.PI * 2f - angulos[angulos.Count - 1]) + angulos[0];
             mayorHueco = Mathf.Max(mayorHueco, cierre);
+            mallaAroCache = mf.sharedMesh;
+            mayorHuecoCache = mayorHueco;
             return mayorHueco;
         }
 
@@ -402,15 +433,33 @@ namespace PortSemblant.Silueta
                 OrientacionVisualSilueta.TresCuartos => -45f,
                 _ => 0f,
             };
-            raizVisual.localPosition = new Vector3(0f, desplazamientoPasoVertical, 0f);
-            raizVisual.localRotation = Quaternion.Euler(0f, giroY, inclinacionCaminarGrados);
 
-            if (pivoteBrazo)
+            if (!posturaAplicada || Mathf.Abs(desplazamientoPasoVertical - ultDespVertical) > 0.0001f)
+            {
+                raizVisual.localPosition = new Vector3(0f, desplazamientoPasoVertical, 0f);
+                ultDespVertical = desplazamientoPasoVertical;
+            }
+            if (!posturaAplicada || giroY != ultGiroY || Mathf.Abs(inclinacionCaminarGrados - ultInclinacion) > 0.002f)
+            {
+                raizVisual.localRotation = Quaternion.Euler(0f, giroY, inclinacionCaminarGrados);
+                ultGiroY = giroY;
+                ultInclinacion = inclinacionCaminarGrados;
+            }
+
+            if (pivoteBrazo && (!posturaAplicada || Mathf.Abs(anguloBrazoActual - ultAnguloBrazo) > 0.005f))
+            {
                 pivoteBrazo.localRotation = Quaternion.Euler(0f, 0f, anguloBrazoActual);
-            if (pivotePiernaDelantera)
-                pivotePiernaDelantera.localRotation = Quaternion.Euler(0f, 0f, anguloPiernaActual);
-            if (pivotePiernaTrasera)
-                pivotePiernaTrasera.localRotation = Quaternion.Euler(0f, 0f, -anguloPiernaActual);
+                ultAnguloBrazo = anguloBrazoActual;
+            }
+            if (!posturaAplicada || Mathf.Abs(anguloPiernaActual - ultAnguloPierna) > 0.005f)
+            {
+                if (pivotePiernaDelantera)
+                    pivotePiernaDelantera.localRotation = Quaternion.Euler(0f, 0f, anguloPiernaActual);
+                if (pivotePiernaTrasera)
+                    pivotePiernaTrasera.localRotation = Quaternion.Euler(0f, 0f, -anguloPiernaActual);
+                ultAnguloPierna = anguloPiernaActual;
+            }
+            posturaAplicada = true;
         }
 
         GameObject CrearAccesorioAlmacenes(Transform padre, Vector3 pos, float grosor)

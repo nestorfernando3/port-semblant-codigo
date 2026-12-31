@@ -321,7 +321,8 @@ namespace PortSemblant.Mundos
                 ensanchandoDesdeLinea = false;
                 OcultarMarcoYRestaurarHilo();
                 OcultarAvisoAccion();
-                ActualizarTranseuntes(dt, marcoParaEvaluar: null);
+                if (!menuAbierto)
+                    ActualizarTranseuntes(dt, marcoParaEvaluar: null);
                 // Mientras se reproduce la postal desmontable o un plano breve sin pausa, el mundo está respondiendo.
                 if (!menuAbierto && (enEscenaPostal || (Contexto.Camara && Contexto.Camara.EnPlanoBreve)))
                     RegistrarRespuestaPasaje(conAvance: false);
@@ -999,16 +1000,21 @@ namespace PortSemblant.Mundos
             return res;
         }
 
+        readonly SignoEnEscena[] candidatosSignoToma = new SignoEnEscena[4];
+
         SignoEnEscena BuscarSignoCercanoParaToma(Vector2 posFigXZ)
         {
-            SignoEnEscena[] candidatos = { signoUmbral, signoTaza, signoPostal, signoRelectura };
+            candidatosSignoToma[0] = signoUmbral;
+            candidatosSignoToma[1] = signoTaza;
+            candidatosSignoToma[2] = signoPostal;
+            candidatosSignoToma[3] = signoRelectura;
             SignoEnEscena mejor = null;
             float menorDist = float.PositiveInfinity;
             Vector2 centroMarco = logica.Marco.CentroXZ;
 
-            for (int i = 0; i < candidatos.Length; i++)
+            for (int i = 0; i < candidatosSignoToma.Length; i++)
             {
-                SignoEnEscena s = candidatos[i];
+                SignoEnEscena s = candidatosSignoToma[i];
                 if (!s) continue;
                 Vector2 p = new(s.transform.position.x, s.transform.position.z);
                 float d = Mathf.Min(Vector2.Distance(posFigXZ, p), Vector2.Distance(centroMarco, p));
@@ -1151,7 +1157,7 @@ namespace PortSemblant.Mundos
 
             if (logica.Revelador.TieneReveladorEnLinea)
                 hilo.FijarTinte(ColorTintaRevelador, logica.Revelador.HumedadNormalizada);
-            else
+            else if (hilo.EstaTenido)
                 hilo.LimpiarTinte();
 
             Vector3 centroMarco = new(logica.Marco.CentroXZ.x, 0.24f, logica.Marco.CentroXZ.y);
@@ -1208,7 +1214,7 @@ namespace PortSemblant.Mundos
             if (hilo)
             {
                 hilo.CerrarMarco();
-                hilo.LimpiarTinte();
+                if (hilo.EstaTenido) hilo.LimpiarTinte();
                 hilo.TemblorCercania = 0f;
             }
         }

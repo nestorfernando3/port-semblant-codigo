@@ -46,12 +46,16 @@ namespace PortSemblant.Juego
             public bool PuedeSerCuerpo;
             public float Hueco;
             public bool CreoBloquePropio;
+            public Bounds BoundsCache;
+            public bool TieneBoundsCache;
+            public bool Movil;
         }
 
         readonly List<Estorbo> estorbos = new();
         readonly List<Vector3> columnasApartadasSecundarias = new(4);
         readonly Dictionary<CaminoDeTinta, float> atenuacionesFranjas = new();
         readonly List<CaminoDeTinta> bufferFranjas = new(6);
+        readonly Dictionary<Shader, bool> cacheShaderAceptado = new();
         GestorDeMundo gestor;
         int escenasVistas = -1;
         Object ultimoMundo;
@@ -59,6 +63,9 @@ namespace PortSemblant.Juego
         MaterialPropertyBlock bloque;
         Vector3? puntoAtencionSecundario;
         Vector3? puntoAtencionHabitante;
+        Vector3 ultimoPechoGlobal;
+        bool figuraGlobalEscrita;
+        bool tieneModificados;
 
         public int Apartados { get; private set; }
         public int FranjasAtenuadas { get; private set; }
@@ -85,12 +92,14 @@ namespace PortSemblant.Juego
 
         void OnDisable()
         {
-            foreach (Estorbo e in estorbos) Mostrar(e);
+            for (int i = 0; i < estorbos.Count; i++) Mostrar(estorbos[i]);
             estorbos.Clear();
             RestaurarTodasLasFranjasInmediato();
             puntoAtencionSecundario = null;
             puntoAtencionHabitante = null;
             escenasVistas = -1;
+            tieneModificados = false;
+            figuraGlobalEscrita = false;
         }
 
         void LateUpdate()
@@ -113,11 +122,26 @@ namespace PortSemblant.Juego
 
             CamaraCompuesta camara = gestor.Camara;
             bool activo = camara.PaseoLibre && !camara.EstaEncuadrando && !camara.EstaCelebrando && !camara.EnPlanoBreve;
+            Vector3 posFigura = gestor.Movimiento.transform.position;
+            Vector3 pecho = posFigura + Vector3.up * 1.1f;
+
+            if (!figuraGlobalEscrita || (pecho - ultimoPechoGlobal).sqrMagnitude > 1e-8f)
+            {
+                Shader.SetGlobalVector(IdFigura, new Vector4(pecho.x, pecho.y, pecho.z, RadioHueco));
+                ultimoPechoGlobal = pecho;
+                figuraGlobalEscrita = true;
+            }
+
+            if (!activo && !tieneModificados)
+            {
+                Apartados = 0;
+                ActualizarAtenuacionDeFranjas(false, default, 0f, false, default, 0f);
+                return;
+            }
+
             Vector3 ojo = camara.transform.position;
             Vector3 frenteCam = camara.transform.forward;
-            Vector3 posFigura = gestor.Movimiento.transform.position;
             float figuraY = posFigura.y;
-            Vector3 pecho = posFigura + Vector3.up * 1.1f;
             Vector3 cabeza = posFigura + Vector3.up * 1.85f;
             Vector3 sobreCabeza = posFigura + Vector3.up * 2.30f;
 
@@ -163,13 +187,67 @@ namespace PortSemblant.Juego
             }
 
             columnasApartadasSecundarias.Clear();
-            Shader.SetGlobalVector(IdFigura, new Vector4(pecho.x, pecho.y, pecho.z, RadioHueco));
-            Apartados = 0;
-            foreach (Estorbo e in estorbos)
+
+            // Caja envolvente ampliada que cubre el lente, el cono delantero y los tres rayos hasta la figura.
+            const float margenConsulta = RadioLenteFarol + HolguraAlVolver + 0.10f;
+            float qMinX = Mathf.Min(Mathf.Min(ojo.x, puntoDelanteLente.x), posFigura.x) - margenConsulta;
+            float qMaxX = Mathf.Max(Mathf.Max(ojo.x, puntoDelanteLente.x), posFigura.x) + margenConsulta;
+            float qMinY = Mathf.Min(Mathf.Min(ojo.y, puntoDelanteLente.y), pecho.y) - margenConsulta;
+            float qMaxY = Mathf.Max(Mathf.Max(ojo.y, puntoDelanteLente.y), sobreCabeza.y) + margenConsulta;
+            float qMinZ = Mathf.Min(Mathf.Min(ojo.z, puntoDelanteLente.z), posFigura.z) - margenConsulta;
+            float qMaxZ = Mathf.Max(Mathf.Max(ojo.z, puntoDelanteLente.z), posFigura.z) + margenConsulta;
+
+            // Con un cartel o un habitante en alcance, la caja también cubre esas dos miradas.
+            if (tieneSecundario)
             {
+                AmpliarCaja(puntoAtencionSecundario.Value, margenConsulta);
+                if (tieneHab) AmpliarCaja(puntoAtencionHabitante.Value, margenConsulta);
+            }
+
+            void AmpliarCaja(Vector3 p, float margen)
+            {
+                qMinX = Mathf.Min(qMinX, p.x - margen); qMaxX = Mathf.Max(qMaxX, p.x + margen);
+                qMinY = Mathf.Min(qMinY, p.y - margen); qMaxY = Mathf.Max(qMaxY, p.y + margen);
+                qMinZ = Mathf.Min(qMinZ, p.z - margen); qMaxZ = Mathf.Max(qMaxZ, p.z + margen);
+            }
+
+            Apartados = 0;
+            bool quedaModificado = false;
+            float dtPaso = Mathf.Max(Time.deltaTime, 0.001f) * 6f;
+            int totalEstorbos = estorbos.Count;
+
+            for (int i = 0; i < totalEstorbos; i++)
+            {
+                Estorbo e = estorbos[i];
+                bool estabaModificado = e.Apartado || e.Hueco > 0f;
+
+                if (e.TieneBoundsCache && !e.Movil && !estabaModificado)
+                {
+                    Vector3 bMin = e.BoundsCache.min;
+                    Vector3 bMax = e.BoundsCache.max;
+                    if (bMax.x < qMinX || bMin.x > qMaxX ||
+                        bMax.z < qMinZ || bMin.z > qMaxZ ||
+                        bMax.y < qMinY || bMin.y > qMaxY)
+                    {
+                        continue;
+                    }
+                }
+
                 if (!e.Malla) continue;
-                Bounds bOrig = e.Malla.bounds;
+                Bounds bOrig = (e.TieneBoundsCache && !e.Movil) ? e.BoundsCache : e.Malla.bounds;
                 Bounds b = bOrig;
+                if (!estabaModificado)
+                {
+                    Vector3 bMin = b.min;
+                    Vector3 bMax = b.max;
+                    if (bMax.x < qMinX || bMin.x > qMaxX ||
+                        bMax.z < qMinZ || bMin.z > qMaxZ ||
+                        bMax.y < qMinY || bMin.y > qMaxY)
+                    {
+                        continue;
+                    }
+                }
+
                 bool esFijo = e.Farol || e.Delgado;
                 bool esTecho = !esFijo && e.PuedeSerTecho && b.min.y > e.UmbralTecho + figuraY;
                 bool esCuerpo = !esFijo && !esTecho && e.PuedeSerCuerpo && b.max.y > 2.3f + figuraY;
@@ -179,9 +257,10 @@ namespace PortSemblant.Juego
                     if (e.Apartado) RestaurarSombra(e);
                     bool tapa = activo && ((b.IntersectRay(rayo, out float dc) && dc < largo) ||
                                            (b.IntersectRay(rayoCabeza, out float dcb) && dcb < largoCabeza));
-                    float hueco = Mathf.MoveTowards(e.Hueco, tapa ? 1f : 0f, Mathf.Max(Time.deltaTime, 0.001f) * 6f);
+                    float hueco = Mathf.MoveTowards(e.Hueco, tapa ? 1f : 0f, dtPaso);
                     if (!Mathf.Approximately(hueco, e.Hueco)) FijarHueco(e, hueco);
                     if (tapa) Apartados++;
+                    if (e.Hueco > 0f) quedaModificado = true;
                     continue;
                 }
 
@@ -217,12 +296,14 @@ namespace PortSemblant.Juego
                     Apartados++;
                     if (cruzaSecundario)
                         columnasApartadasSecundarias.Add(bOrig.center);
+                    quedaModificado = true;
                 }
                 else
                 {
                     Mostrar(e);
                 }
             }
+            tieneModificados = quedaModificado;
 
             ActualizarAtenuacionDeFranjas(tieneSecundario, rayoSec, largoSec, tieneHab, rayoHab, largoHab);
         }
@@ -332,25 +413,42 @@ namespace PortSemblant.Juego
             FranjasAtenuadas = 0;
         }
 
+        bool EsShaderAceptado(Shader shader)
+        {
+            if (!shader) return false;
+            if (cacheShaderAceptado.TryGetValue(shader, out bool aceptado)) return aceptado;
+            string n = shader.name;
+            aceptado = n == "PortSemblant/Grisalla" || n == "PortSemblant/SombraToldo";
+            cacheShaderAceptado[shader] = aceptado;
+            return aceptado;
+        }
+
         void Recoger()
         {
-            foreach (Estorbo e in estorbos) Mostrar(e);
+            for (int i = 0; i < estorbos.Count; i++) Mostrar(estorbos[i]);
             estorbos.Clear();
+            tieneModificados = false;
             Transform figura = gestor.Movimiento.transform;
             foreach (MeshRenderer r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
             {
+                // Lo impreso (letreros, la Silueta) y la gente nunca se borran: forman parte del juego.
+                Material m = r.sharedMaterial;
+                if (!m || !EsShaderAceptado(m.shader)) continue;
+
                 bool farol = false, excluido = false;
                 for (Transform t = r.transform; t; t = t.parent)
                 {
                     farol |= t.name.StartsWith(PrefijoFarol, System.StringComparison.Ordinal);
                     excluido |= t == figura;
                 }
-                // Lo impreso (letreros, la Silueta) y la gente nunca se borran: forman parte del juego.
-                Material m = r.sharedMaterial;
-                excluido |= !m || !m.shader || (m.shader.name != "PortSemblant/Grisalla" && m.shader.name != "PortSemblant/SombraToldo") || r.GetComponentInParent<Animator>(true) ||
-                            r.GetComponentInParent<HabitanteEnEscena>(true) || r.GetComponentInParent<Mercado.CompradorDelMercado>(true) ||
-                            r.GetComponentInParent<Mercado.FiguranteConversacion>(true);
                 if (excluido) continue;
+
+                excluido = r.GetComponentInParent<Animator>(true) ||
+                           r.GetComponentInParent<HabitanteEnEscena>(true) ||
+                           r.GetComponentInParent<Mercado.CompradorDelMercado>(true) ||
+                           r.GetComponentInParent<Mercado.FiguranteConversacion>(true);
+                if (excluido) continue;
+
                 Bounds b = r.bounds;
                 Vector3 t3 = b.size;
                 bool delgado = t3.y > 1.2f && t3.x < OclusionCamara.AnchoDelgado && t3.z < OclusionCamara.AnchoDelgado;
@@ -361,6 +459,9 @@ namespace PortSemblant.Juego
                 bool cuerpo = !farol && !delgado && t3.y is > 1.3f and < 5.5f && Mathf.Max(t3.x, t3.z) < 9f;
                 if (farol || delgado || techoBajo || techoAlto || cuerpo)
                 {
+                    bool movil = r.GetComponentInParent<SalidaDeMundo>(true) != null
+                        || r.GetComponentInParent<Mercado.CosaTirable>(true) != null
+                        || r.GetComponentInParent<Rigidbody>(true) != null;
                     estorbos.Add(new Estorbo
                     {
                         Malla = r,
@@ -370,6 +471,9 @@ namespace PortSemblant.Juego
                         PuedeSerTecho = techoBajo || techoAlto,
                         UmbralTecho = techoBajo ? 1.7f : 4.5f,
                         PuedeSerCuerpo = cuerpo,
+                        BoundsCache = b,
+                        TieneBoundsCache = true,
+                        Movil = movil,
                     });
                 }
             }

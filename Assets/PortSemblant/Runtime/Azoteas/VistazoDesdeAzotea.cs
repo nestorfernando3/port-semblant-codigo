@@ -72,6 +72,24 @@ namespace PortSemblant.Azoteas
             cubiertasBuscadas = true;
             cubiertas.Clear();
 
+            UnityEngine.SceneManagement.Scene escena = gameObject.scene;
+            if (escena.IsValid() && escena.isLoaded)
+            {
+                GameObject[] raices = escena.GetRootGameObjects();
+                for (int r = 0; r < raices.Length; r++)
+                {
+                    if (!raices[r]) continue;
+                    Transform[] hijos = raices[r].GetComponentsInChildren<Transform>(false);
+                    for (int i = 0; i < hijos.Length; i++)
+                    {
+                        Transform t = hijos[i];
+                        if (t && t.name.StartsWith("Mercado_Cubierta", StringComparison.Ordinal))
+                            cubiertas.Add(t);
+                    }
+                }
+            }
+            if (cubiertas.Count > 0) return;
+
             Transform[] todos = FindObjectsByType<Transform>(FindObjectsSortMode.None);
             for (int i = 0; i < todos.Length; i++)
             {

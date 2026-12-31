@@ -306,11 +306,13 @@ namespace PortSemblant.Mercado
                 int nSec = secundariosAnimados != null ? secundariosAnimados.Length : 0;
                 posBaseSecundarios = new Vector3[nSec];
                 escBaseSecundarios = new Vector3[nSec];
+                esLlamaSecundario = new bool[nSec];
                 for (int i = 0; i < nSec; i++)
                 {
                     if (!secundariosAnimados[i]) continue;
                     posBaseSecundarios[i] = secundariosAnimados[i].localPosition;
                     escBaseSecundarios[i] = secundariosAnimados[i].localScale;
+                    esLlamaSecundario[i] = secundariosAnimados[i].name.StartsWith("Llamas", StringComparison.Ordinal);
                 }
             }
 
@@ -459,6 +461,29 @@ namespace PortSemblant.Mercado
             ReproducirDespegue();
         }
 
+        bool[] esLlamaSecundario;
+        bool animacionReducidaAplicada;
+        float ultimoProgresoDeformacionAfiche = -1f;
+        float ultimoRealcePistaAplicado = -1f;
+        Renderer rendererManualCache;
+        GameObject objetoManualCache;
+        float ultimoDesvanecerManual = -1f;
+        static Camera camaraOficioCache;
+        static int fotogramaCamaraOficio = -1;
+        const float DistanciaDormirOficioCuad = 45f * 45f;
+
+        static Camera ObtenerCamaraOficio()
+        {
+            int frame = Time.frameCount;
+            if (fotogramaCamaraOficio != frame || !camaraOficioCache || !camaraOficioCache.isActiveAndEnabled)
+            {
+                fotogramaCamaraOficio = frame;
+                if (!camaraOficioCache || !camaraOficioCache.isActiveAndEnabled)
+                    camaraOficioCache = Camera.main;
+            }
+            return camaraOficioCache;
+        }
+
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
@@ -476,10 +501,18 @@ namespace PortSemblant.Mercado
                 AplicarRealcePista(pulso);
                 if (relojPista <= 0f)
                     AplicarRealcePista(0f);
+                animacionReducidaAplicada = false;
             }
 
             if (animandoDespegue)
                 AvanzarDespegue(dt);
+
+            if (relojPista <= 0f && !animandoDespegue)
+            {
+                Camera cam = ObtenerCamaraOficio();
+                if (cam && (cam.transform.position - transform.position).sqrMagnitude > DistanciaDormirOficioCuad)
+                    return;
+            }
 
             ActualizarAnimacionOficio(dt, reducir);
             ActualizarSonidoAmbiente(dt);
@@ -592,8 +625,16 @@ namespace PortSemblant.Mercado
             if (tipoOficio == TipoOficioVisual.Ninguno) return;
 
             // Con movimiento reducido se mantiene una composición quieta y legible (sin oscilar ni rotar).
-            if (!reducir)
+            if (reducir)
+            {
+                if (animacionReducidaAplicada && relojPista <= 0f) return;
+                animacionReducidaAplicada = relojPista <= 0f;
+            }
+            else
+            {
+                animacionReducidaAplicada = false;
                 relojAmbiente += dt * (relojPista > 0f ? 1.75f : 1.0f);
+            }
 
             float t = relojAmbiente;
             float amp = relojPista > 0f ? 1.65f : 1.0f;
@@ -689,7 +730,7 @@ namespace PortSemblant.Mercado
                 }
                 else if (tipoOficio == TipoOficioVisual.Frito)
                 {
-                    if (tr.name.StartsWith("Llamas", StringComparison.Ordinal))
+                    if (esLlamaSecundario != null && i < esLlamaSecundario.Length && esLlamaSecundario[i])
                     {
                         // Parpadeo vivo de las lenguas de fuego en la boca del fogón (sin luz por píxel).
                         float parp = 1f + Mathf.Sin(t * 9.5f + fase) * 0.14f * amp + Mathf.Cos(t * 15.2f) * 0.06f;
@@ -761,6 +802,9 @@ namespace PortSemblant.Mercado
         void AplicarRealcePista(float intensidad)
         {
             intensidad = Mathf.Clamp01(intensidad);
+            if (ultimoRealcePistaAplicado >= 0f && Mathf.Abs(intensidad - ultimoRealcePistaAplicado) < 0.002f)
+                return;
+            ultimoRealcePistaAplicado = intensidad;
             if (renderersPista != null)
             {
                 for (int i = 0; i < renderersPista.Length; i++)
@@ -784,11 +828,20 @@ namespace PortSemblant.Mercado
         {
             GameObject activo = ObtenerLetreroManualActual();
             if (!activo) return;
-            Renderer r = activo.GetComponent<Renderer>();
-            if (!r) return;
-            r.GetPropertyBlock(bloqueManual);
-            bloqueManual.SetFloat(IdDesvanecer, Mathf.Clamp01(cantidad));
-            r.SetPropertyBlock(bloqueManual);
+            float val = Mathf.Clamp01(cantidad);
+            if (objetoManualCache == activo && rendererManualCache && ultimoDesvanecerManual >= 0f &&
+                Mathf.Abs(val - ultimoDesvanecerManual) < 0.002f)
+                return;
+            if (objetoManualCache != activo || !rendererManualCache)
+            {
+                objetoManualCache = activo;
+                rendererManualCache = activo.GetComponent<Renderer>();
+            }
+            if (!rendererManualCache) return;
+            ultimoDesvanecerManual = val;
+            rendererManualCache.GetPropertyBlock(bloqueManual);
+            bloqueManual.SetFloat(IdDesvanecer, val);
+            rendererManualCache.SetPropertyBlock(bloqueManual);
         }
 
         void ActualizarVarianteLetreroManual()
@@ -850,6 +903,7 @@ namespace PortSemblant.Mercado
                 vertsAficheTrabajo = new Vector3[vertsAficheBase.Length];
             }
             filtroAfiche.sharedMesh = mallaAficheTrabajo;
+            ultimoProgresoDeformacionAfiche = -1f;
             filtroAfiche.transform.localPosition = posAficheBase;
             filtroAfiche.transform.localRotation = rotAficheBase;
             filtroAfiche.transform.localScale = escAficheBase;
@@ -870,6 +924,9 @@ namespace PortSemblant.Mercado
         {
             if (!mallaAficheTrabajo || vertsAficheBase == null || vertsAficheTrabajo == null) return;
             float p = Mathf.Clamp01(progreso);
+            if (ultimoProgresoDeformacionAfiche >= 0f && Mathf.Abs(p - ultimoProgresoDeformacionAfiche) < 0.0005f)
+                return;
+            ultimoProgresoDeformacionAfiche = p;
             float w = Mathf.Max(0.2f, tamanoAfiche.x);
             float h = Mathf.Max(0.2f, tamanoAfiche.y);
 

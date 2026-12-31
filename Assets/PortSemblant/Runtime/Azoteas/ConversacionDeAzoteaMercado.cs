@@ -279,10 +279,7 @@ namespace PortSemblant.Azoteas
         {
             if (!refugio || !refugio.Pareja) return;
             if (!Hablando || (coordinador && coordinador.EstaBloqueado))
-            {
-                SincronizarAnclasDeGlobo();
                 return;
-            }
 
             // Aplica solo un ligero gesto conversacional en cabeza (en ejes de la persona, sin tocar Pecho ni brazos),
             // preservando la orientación de reposo del esqueleto Blender y el contacto de manos < 2 cm de ParejaAzotea.

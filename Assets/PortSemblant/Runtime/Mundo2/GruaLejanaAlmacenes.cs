@@ -18,6 +18,7 @@ namespace PortSemblant.Mundo2
 
         Quaternion rotBase;
         bool baseGuardada;
+        bool congeladoReducido;
         float reloj;
 
         public float GiroActualGrados { get; private set; }
@@ -29,6 +30,7 @@ namespace PortSemblant.Mundo2
             velocidadGiro = velocidad;
             faseInicial = fase;
             baseGuardada = false;
+            congeladoReducido = false;
             GuardarBase();
         }
 
@@ -37,6 +39,7 @@ namespace PortSemblant.Mundo2
         void OnEnable()
         {
             GuardarBase();
+            congeladoReducido = false;
             Aplicar(faseInicial);
         }
 
@@ -46,9 +49,14 @@ namespace PortSemblant.Mundo2
             GuardarBase();
             if (OpcionesDelJuego.ReducirMovimiento)
             {
-                Aplicar(faseInicial);
+                if (!congeladoReducido)
+                {
+                    congeladoReducido = true;
+                    Aplicar(faseInicial);
+                }
                 return;
             }
+            congeladoReducido = false;
             reloj += Mathf.Min(Time.deltaTime, 0.1f);
             Aplicar(faseInicial + reloj * velocidadGiro);
         }

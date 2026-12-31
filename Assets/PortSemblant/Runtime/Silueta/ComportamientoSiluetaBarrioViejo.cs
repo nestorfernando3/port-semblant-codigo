@@ -68,6 +68,20 @@ namespace PortSemblant.Silueta
         string etiquetaGestoActual = string.Empty;
         int copiasEmitidas;
         int indiceUltimoGestoDisparado = -1;
+        int cursorEvaluacion;
+
+        static string EtiquetaGestoPorDefecto(TipoGestoEco gesto) => gesto switch
+        {
+            TipoGestoEco.Ninguno => "Ninguno",
+            TipoGestoEco.Paso => "Paso",
+            TipoGestoEco.Tirar => "Tirar",
+            TipoGestoEco.MarcarRitmo => "MarcarRitmo",
+            TipoGestoEco.Colgar => "Colgar",
+            TipoGestoEco.Sostener => "Sostener",
+            TipoGestoEco.Pose => "Pose",
+            TipoGestoEco.SoltarLinea => "SoltarLinea",
+            _ => string.Empty,
+        };
 
         public ModoSilueta Modo => ModoSilueta.EcoBarrioViejo;
         public EstadoActividadSilueta Estado { get; private set; } = EstadoActividadSilueta.EnCartel;
@@ -145,6 +159,7 @@ namespace PortSemblant.Silueta
             ultimoTiempoMuestra = -10f;
             ultimoTiempoGestoReproducido = -10f;
             indiceUltimoGestoDisparado = -1;
+            cursorEvaluacion = 0;
             tieneEcoDisponible = false;
             enHuecoSinCopiar = false;
             chocoConSuCopia = false;
@@ -294,7 +309,7 @@ namespace PortSemblant.Silueta
                     TipoEventoSonidoSilueta.EcoGesto,
                     Posicion,
                     intensidad: 1f,
-                    etiqueta: string.IsNullOrEmpty(muestraGesto.EtiquetaGesto) ? muestraGesto.Gesto.ToString() : muestraGesto.EtiquetaGesto,
+                    etiqueta: string.IsNullOrEmpty(muestraGesto.EtiquetaGesto) ? EtiquetaGestoPorDefecto(muestraGesto.Gesto) : muestraGesto.EtiquetaGesto,
                     movimientoReducido: movimientoReducido));
             }
             else
@@ -330,8 +345,11 @@ namespace PortSemblant.Silueta
             gestoDisparado = false;
             muestraGesto = default;
 
-            int idx = 0;
-            for (int i = 0; i < historial.Count; i++)
+            int inicio = cursorEvaluacion < historial.Count && historial[cursorEvaluacion].Tiempo <= tiempoEco
+                ? cursorEvaluacion
+                : 0;
+            int idx = inicio;
+            for (int i = inicio; i < historial.Count; i++)
             {
                 if (historial[i].Tiempo <= tiempoEco)
                 {
@@ -351,6 +369,7 @@ namespace PortSemblant.Silueta
                     break;
                 }
             }
+            cursorEvaluacion = idx;
 
             MuestraDeEco a = historial[idx];
             if (idx + 1 >= historial.Count) return a;
@@ -378,10 +397,11 @@ namespace PortSemblant.Silueta
             int borrar = 0;
             while (borrar < historial.Count - 2 && historial[borrar].Tiempo < limite)
                 borrar++;
-            if (borrar > 0)
+            if (borrar >= 32 || (borrar > 0 && historial.Count > 256))
             {
                 historial.RemoveRange(0, borrar);
                 indiceUltimoGestoDisparado = Mathf.Max(-1, indiceUltimoGestoDisparado - borrar);
+                cursorEvaluacion = Mathf.Max(0, cursorEvaluacion - borrar);
             }
         }
     }

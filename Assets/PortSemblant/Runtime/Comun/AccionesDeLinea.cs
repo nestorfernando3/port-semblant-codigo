@@ -138,22 +138,42 @@ namespace PortSemblant.Comun
         public static CapacidadesDeLinea CapacidadesParaMundo(string idMundo, DatosDeProgreso progreso = null)
         {
             int mayorOrden = OrdenDeMundo(idMundo);
+            if (mayorOrden >= 5) return CapacidadesDeLinea.Todas;
 
             if (progreso != null)
             {
-                progreso.NormalizarListas();
                 mayorOrden = Math.Max(mayorOrden, OrdenDeMundo(progreso.mundoActual));
+                if (mayorOrden >= 5) return CapacidadesDeLinea.Todas;
 
-                for (int i = 0; i < progreso.mundosVisitados.Count; i++)
-                    mayorOrden = Math.Max(mayorOrden, OrdenDeMundo(progreso.mundosVisitados[i]));
-
-                for (int i = 0; i < progreso.mundosCompletados.Count; i++)
-                    mayorOrden = Math.Max(mayorOrden, OrdenDeMundo(progreso.mundosCompletados[i]));
-
-                for (int i = 0; i < progreso.signosRehechos.Count; i++)
+                if (progreso.mundosVisitados != null)
                 {
-                    SignoGuardado s = progreso.signosRehechos[i];
-                    if (s != null) mayorOrden = Math.Max(mayorOrden, OrdenDeMundo(s.idMundo));
+                    for (int i = 0; i < progreso.mundosVisitados.Count; i++)
+                    {
+                        mayorOrden = Math.Max(mayorOrden, OrdenDeMundo(progreso.mundosVisitados[i]));
+                        if (mayorOrden >= 5) return CapacidadesDeLinea.Todas;
+                    }
+                }
+
+                if (progreso.mundosCompletados != null)
+                {
+                    for (int i = 0; i < progreso.mundosCompletados.Count; i++)
+                    {
+                        mayorOrden = Math.Max(mayorOrden, OrdenDeMundo(progreso.mundosCompletados[i]));
+                        if (mayorOrden >= 5) return CapacidadesDeLinea.Todas;
+                    }
+                }
+
+                if (progreso.signosRehechos != null)
+                {
+                    for (int i = 0; i < progreso.signosRehechos.Count; i++)
+                    {
+                        SignoGuardado s = progreso.signosRehechos[i];
+                        if (s != null)
+                        {
+                            mayorOrden = Math.Max(mayorOrden, OrdenDeMundo(s.idMundo));
+                            if (mayorOrden >= 5) return CapacidadesDeLinea.Todas;
+                        }
+                    }
                 }
             }
 

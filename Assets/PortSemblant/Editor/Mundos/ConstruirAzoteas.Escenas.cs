@@ -671,7 +671,7 @@ namespace PortSemblant.Edicion.Mundos
             if (alturaCuelloGris > 0.05f)
             {
                 Caja("CuelloGrisEdificio", arq, 0f, -alturaCuelloGris * 0.5f - 0.20f, 0f,
-                    anchoX + 0.04f, alturaCuelloGris, fondoZ + 0.04f, matGrisBajo, colision: false);
+                    anchoX + 0.04f, alturaCuelloGris, fondoZ + 0.04f, matGrisBajo, colision: false, sombra: false);
             }
 
             // Losa firme del suelo con colisión (y = 0 exacto en cara superior; sin sombra propia ni fugas).
@@ -721,6 +721,23 @@ namespace PortSemblant.Edicion.Mundos
             CrearBarreraSeguridad(seg, "SeguridadSur", new Vector3(0f, 1.95f, -bordeZ), new Vector3(anchoX + 0.25f, 3.20f, 0.30f));
             CrearBarreraSeguridad(seg, "SeguridadEste", new Vector3(bordeX, 1.95f, 0f), new Vector3(0.30f, 3.20f, fondoZ + 0.25f));
             CrearBarreraSeguridad(seg, "SeguridadOeste", new Vector3(-bordeX, 1.95f, 0f), new Vector3(0.30f, 3.20f, fondoZ + 0.25f));
+
+            // Combina molduras estáticas sin colisión (cenefas, interior de pretiles, albardas, pilares de esquina)
+            // dejando intactos SueloAzotea y los colisionadores exteriores Pretil*_Ext.
+            var protegidosArq = new HashSet<Transform>();
+            Transform sueloAz = arq.Find("SueloAzotea");
+            if (sueloAz) protegidosArq.Add(sueloAz);
+            string escenaAz = az.gameObject.scene.IsValid() ? az.gameObject.scene.name : "Azoteas";
+            OptimizadorEscenas46.CombinarPorZonas(
+                escenaAz,
+                "AzoteaArq_" + pal.Clave,
+                arq,
+                arq.GetComponentsInChildren<MeshFilter>(false),
+                _ => pal.Clave,
+                contenedorLotes: arq,
+                protegidos: protegidosArq,
+                separarColisionador: false,
+                limpiarSobrantes: true);
         }
 
         static void ConstruirPretilLado(

@@ -19,12 +19,32 @@ namespace PortSemblant.Juego
         static readonly int IdEstado = Shader.PropertyToID("_Estado");
 
         readonly List<LineRenderer> lineasVinculo = new();
+        readonly List<(Vector3 a, Vector3 b)> cacheSegmentos = new();
+        readonly Vector3[] bufferTrazoVivo = new Vector3[24];
+        readonly Vector3[] bufferVinculo = new Vector3[18];
         LineRenderer lineaViva;
         Material matViva;
+        Material matVinculos;
         Transform puntoTinta;
         MeshRenderer rendererPunto;
         MaterialPropertyBlock bloque;
         Shader shaderLinea;
+
+        bool puntoBloqueAplicado;
+        bool ultimoPuntoEnfocado;
+        Vector3 ultimaPosPunto;
+        bool tienePosPunto;
+
+        bool vivaMatAplicada;
+        bool ultimaVivaDebil;
+        float ultimoVivaPulso = -1f;
+
+        bool vinculosMatAplicada;
+        bool ultimosVinculosDebil;
+        float ultimoVinculosPulso = -1f;
+        float ultimoVinculosPasoT = -1f;
+        bool ultimoVinculosReducir;
+        int ultimoVinculosCantidad = -1;
 
         public bool LineaVivaActiva => lineaViva && lineaViva.enabled;
 
@@ -38,47 +58,60 @@ namespace PortSemblant.Juego
 
         public void OcultarTodo()
         {
-            if (lineaViva) lineaViva.enabled = false;
-            if (puntoTinta) puntoTinta.gameObject.SetActive(false);
+            if (lineaViva && lineaViva.enabled) lineaViva.enabled = false;
+            if (puntoTinta && puntoTinta.gameObject.activeSelf) puntoTinta.gameObject.SetActive(false);
             for (int i = 0; i < lineasVinculo.Count; i++)
-                if (lineasVinculo[i]) lineasVinculo[i].enabled = false;
+                if (lineasVinculo[i] && lineasVinculo[i].enabled) lineasVinculo[i].enabled = false;
+            ultimoVinculosCantidad = 0;
+            cacheSegmentos.Clear();
         }
 
         public void MostrarPuntoDeTinta(Vector3 posMundo, bool enfocado)
         {
             if (!puntoTinta) CrearObjetos();
-            puntoTinta.gameObject.SetActive(true);
-            puntoTinta.position = posMundo;
-            puntoTinta.localScale = Vector3.one * (enfocado ? 0.22f : 0.16f);
-
-            rendererPunto.GetPropertyBlock(bloque);
-            bloque.SetFloat(IdEstado, 2f);
-            bloque.SetFloat(IdOpacidad, 0.96f);
-            bloque.SetFloat(IdPulso, enfocado ? 1f : 0f);
-            rendererPunto.SetPropertyBlock(bloque);
+            if (!puntoTinta.gameObject.activeSelf) puntoTinta.gameObject.SetActive(true);
+            if (!tienePosPunto || (posMundo - ultimaPosPunto).sqrMagnitude > 1e-8f)
+            {
+                puntoTinta.position = posMundo;
+                ultimaPosPunto = posMundo;
+                tienePosPunto = true;
+            }
+            if (!puntoBloqueAplicado || enfocado != ultimoPuntoEnfocado)
+            {
+                puntoTinta.localScale = Vector3.one * (enfocado ? 0.22f : 0.16f);
+                bloque.SetFloat(IdEstado, 2f);
+                bloque.SetFloat(IdOpacidad, 0.96f);
+                bloque.SetFloat(IdPulso, enfocado ? 1f : 0f);
+                rendererPunto.SetPropertyBlock(bloque);
+                puntoBloqueAplicado = true;
+                ultimoPuntoEnfocado = enfocado;
+            }
         }
 
         public void OcultarPuntoDeTinta()
         {
-            if (puntoTinta) puntoTinta.gameObject.SetActive(false);
+            if (puntoTinta && puntoTinta.gameObject.activeSelf) puntoTinta.gameObject.SetActive(false);
         }
 
         /// <summary>Dibuja la línea viva que nace del hilo de la figura, pasa por el elemento de origen y llega al punto de tinta.</summary>
         public void ActualizarTrazoVivo(Vector3 origenHilo, Vector3 origenElemento, Vector3 destino, bool debil, float pulso)
         {
             if (!lineaViva) CrearObjetos();
-            lineaViva.enabled = true;
-            lineaViva.widthMultiplier = debil ? 0.080f : 0.068f;
-
-            matViva.SetFloat(IdImpreso, debil ? 1f : 0f);
-            matViva.SetFloat(IdOpacidad, 0.98f);
-            matViva.SetFloat(IdPulso, pulso);
-            matViva.SetFloat(IdFiloPapel, 1f);
-            matViva.SetFloat(IdPruebaZ, (float)CompareFunction.Always);
+            if (!lineaViva.enabled) lineaViva.enabled = true;
+            if (!vivaMatAplicada || debil != ultimaVivaDebil || Mathf.Abs(pulso - ultimoVivaPulso) > 1e-4f)
+            {
+                lineaViva.widthMultiplier = debil ? 0.080f : 0.068f;
+                matViva.SetFloat(IdImpreso, debil ? 1f : 0f);
+                matViva.SetFloat(IdPulso, pulso);
+                vivaMatAplicada = true;
+                ultimaVivaDebil = debil;
+                ultimoVivaPulso = pulso;
+            }
 
             const int tramoHilo = 8;
             const int tramoTrazo = 16;
-            lineaViva.positionCount = tramoHilo + tramoTrazo;
+            if (lineaViva.positionCount != tramoHilo + tramoTrazo)
+                lineaViva.positionCount = tramoHilo + tramoTrazo;
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             float pasoT = reducir ? 0f : Mathf.Floor(Time.time * 4f) * 1.13f;
             float ampTemblor = reducir ? 0f : 0.045f;
@@ -88,7 +121,7 @@ namespace PortSemblant.Juego
                 float t = (float)i / tramoHilo;
                 Vector3 p = Vector3.Lerp(origenHilo, origenElemento, t);
                 p.y -= Mathf.Sin(t * Mathf.PI) * 0.14f;
-                lineaViva.SetPosition(i, p);
+                bufferTrazoVivo[i] = p;
             }
 
             float largo = Vector3.Distance(origenElemento, destino);
@@ -100,75 +133,129 @@ namespace PortSemblant.Juego
                 {
                     float arco = Mathf.Sin(t * Mathf.PI);
                     p.y += arco * Mathf.Min(0.24f, largo * 0.09f);
-                    float n = (Mathf.PerlinNoise(t * 5.2f + pasoT, 3.1f) - 0.5f) * ampTemblor * arco;
-                    p += Vector3.up * n;
+                    if (ampTemblor > 0f)
+                    {
+                        float n = (Mathf.PerlinNoise(t * 5.2f + pasoT, 3.1f) - 0.5f) * ampTemblor * arco;
+                        p += Vector3.up * n;
+                    }
                 }
-                lineaViva.SetPosition(tramoHilo + i, p);
+                bufferTrazoVivo[tramoHilo + i] = p;
             }
+            lineaViva.SetPositions(bufferTrazoVivo);
         }
 
         public void OcultarTrazoVivo()
         {
-            if (lineaViva) lineaViva.enabled = false;
+            if (lineaViva && lineaViva.enabled) lineaViva.enabled = false;
         }
 
         /// <summary>Dibuja los vínculos fijados en el cuadro siempre por delante; si la firmeza es débil se vuelven impresos y rígidos.</summary>
         public void ActualizarVinculos(IReadOnlyList<(Vector3 a, Vector3 b)> segmentos, bool debil, float pulso)
         {
             int necesarios = segmentos?.Count ?? 0;
+            if (necesarios > 0 && !matVinculos) CrearMaterialVinculos();
             while (lineasVinculo.Count < necesarios)
-                lineasVinculo.Add(CrearLinea("Vinculo_" + lineasVinculo.Count));
+                lineasVinculo.Add(CrearLinea("Vinculo_" + lineasVinculo.Count, matVinculos));
 
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
-            float pasoT = reducir ? 0f : Mathf.Floor(Time.time * 4f) * 1.31f;
+            float pasoT = (debil || reducir) ? 0f : Mathf.Floor(Time.time * 4f) * 1.31f;
+
+            if (necesarios > 0 && (!vinculosMatAplicada || debil != ultimosVinculosDebil || Mathf.Abs(pulso - ultimoVinculosPulso) > 1e-4f))
+            {
+                matVinculos.SetFloat(IdImpreso, debil ? 1f : 0f);
+                matVinculos.SetFloat(IdPulso, pulso);
+                vinculosMatAplicada = true;
+                ultimoVinculosPulso = pulso;
+            }
+
+            bool geometriaIgual = necesarios == ultimoVinculosCantidad
+                && debil == ultimosVinculosDebil
+                && reducir == ultimoVinculosReducir
+                && Mathf.Approximately(pasoT, ultimoVinculosPasoT)
+                && cacheSegmentos.Count == necesarios;
+            if (geometriaIgual)
+            {
+                for (int i = 0; i < necesarios; i++)
+                {
+                    if ((segmentos[i].a - cacheSegmentos[i].a).sqrMagnitude > 1e-8f ||
+                        (segmentos[i].b - cacheSegmentos[i].b).sqrMagnitude > 1e-8f)
+                    {
+                        geometriaIgual = false;
+                        break;
+                    }
+                }
+            }
+            if (geometriaIgual) return;
+
+            ultimosVinculosDebil = debil;
+            ultimoVinculosReducir = reducir;
+            ultimoVinculosPasoT = pasoT;
+            ultimoVinculosCantidad = necesarios;
+            cacheSegmentos.Clear();
+            float ancho = debil ? 0.084f : 0.068f;
             float ampTemblor = reducir ? 0f : 0.042f;
+            const int puntos = 18;
+            const float invP = 1f / (puntos - 1);
 
             for (int i = 0; i < lineasVinculo.Count; i++)
             {
                 LineRenderer lr = lineasVinculo[i];
                 if (i >= necesarios)
                 {
-                    lr.enabled = false;
+                    if (lr.enabled) lr.enabled = false;
                     continue;
                 }
 
-                lr.enabled = true;
-                lr.widthMultiplier = debil ? 0.084f : 0.068f;
-                Material m = lr.sharedMaterial;
-                m.SetFloat(IdImpreso, debil ? 1f : 0f);
-                m.SetFloat(IdOpacidad, 0.98f);
-                m.SetFloat(IdPulso, pulso);
-                m.SetFloat(IdFiloPapel, 1f);
-                m.SetFloat(IdPruebaZ, (float)CompareFunction.Always);
+                if (!lr.enabled) lr.enabled = true;
+                lr.widthMultiplier = ancho;
 
                 Vector3 pa = segmentos[i].a;
                 Vector3 pb = segmentos[i].b;
+                cacheSegmentos.Add((pa, pb));
                 float dist = Vector3.Distance(pa, pb);
-                const int puntos = 18;
-                lr.positionCount = puntos;
+                if (lr.positionCount != puntos) lr.positionCount = puntos;
 
                 for (int k = 0; k < puntos; k++)
                 {
-                    float t = (float)k / (puntos - 1);
+                    float t = k * invP;
                     Vector3 p = Vector3.Lerp(pa, pb, t);
                     if (!debil)
                     {
                         float arco = Mathf.Sin(t * Mathf.PI);
                         p.y += arco * Mathf.Min(0.28f, dist * 0.11f);
-                        float temblor = (Mathf.PerlinNoise(t * 6.0f + pasoT + i * 2.1f, 1.7f) - 0.5f) * ampTemblor * arco;
-                        p += Vector3.up * temblor;
+                        if (ampTemblor > 0f)
+                        {
+                            float temblor = (Mathf.PerlinNoise(t * 6.0f + pasoT + i * 2.1f, 1.7f) - 0.5f) * ampTemblor * arco;
+                            p += Vector3.up * temblor;
+                        }
                     }
-                    lr.SetPosition(k, p);
+                    bufferVinculo[k] = p;
                 }
+                lr.SetPositions(bufferVinculo);
             }
+        }
+
+        void CrearMaterialVinculos()
+        {
+            if (!shaderLinea) shaderLinea = Shader.Find("PortSemblant/LineaDeVinculo");
+            matVinculos = new Material(shaderLinea) { hideFlags = HideFlags.DontSave };
+            matVinculos.SetFloat(IdOpacidad, 0.98f);
+            matVinculos.SetFloat(IdFiloPapel, 1f);
+            matVinculos.SetFloat(IdPruebaZ, (float)CompareFunction.Always);
+            vinculosMatAplicada = false;
         }
 
         void CrearObjetos()
         {
             if (!lineaViva)
             {
-                lineaViva = CrearLinea("TrazoVivo");
-                matViva = lineaViva.sharedMaterial;
+                if (!shaderLinea) shaderLinea = Shader.Find("PortSemblant/LineaDeVinculo");
+                matViva = new Material(shaderLinea) { hideFlags = HideFlags.DontSave };
+                matViva.SetFloat(IdOpacidad, 0.98f);
+                matViva.SetFloat(IdFiloPapel, 1f);
+                matViva.SetFloat(IdPruebaZ, (float)CompareFunction.Always);
+                lineaViva = CrearLinea("TrazoVivo", matViva);
+                vivaMatAplicada = false;
             }
             if (!puntoTinta)
             {
@@ -182,10 +269,11 @@ namespace PortSemblant.Juego
                 rendererPunto.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 rendererPunto.receiveShadows = false;
                 puntoTinta = go.transform;
+                puntoBloqueAplicado = false;
             }
         }
 
-        LineRenderer CrearLinea(string nombre)
+        LineRenderer CrearLinea(string nombre, Material material)
         {
             var go = new GameObject(nombre);
             go.hideFlags = HideFlags.DontSave;
@@ -198,18 +286,14 @@ namespace PortSemblant.Juego
             lr.numCornerVertices = 4;
             lr.numCapVertices = 4;
             lr.textureMode = LineTextureMode.Stretch;
-            var mat = new Material(shaderLinea) { hideFlags = HideFlags.DontSave };
-            mat.SetFloat(IdPruebaZ, (float)CompareFunction.Always);
-            lr.sharedMaterial = mat;
+            lr.sharedMaterial = material;
             return lr;
         }
 
         void OnDestroy()
         {
             if (matViva) Destroy(matViva);
-            for (int i = 0; i < lineasVinculo.Count; i++)
-                if (lineasVinculo[i] && lineasVinculo[i].sharedMaterial)
-                    Destroy(lineasVinculo[i].sharedMaterial);
+            if (matVinculos) Destroy(matVinculos);
         }
     }
 }

@@ -37,8 +37,20 @@ namespace PortSemblant.Sonido
         AudioSource[] fuentesMundos = Array.Empty<AudioSource>();
         float[] factoresMundos = Array.Empty<float>();
         bool[] retenidosMundos = Array.Empty<bool>();
+        float[] ultimosVolMundos = Array.Empty<float>();
+        bool[] detenidosMundos = Array.Empty<bool>();
         bool retenidoMuelle;
         bool retenidoMercado;
+        float ultimoVolMuelle = -1f;
+        float ultimoVolMercado = -1f;
+        bool detenidoMuelle;
+        bool detenidoMercado;
+        bool fuentesListas;
+        bool volumenesSucios = true;
+        float ultimaEscalaGlobal = -1f;
+        float ultimoZ = float.NaN;
+        float proxBusquedaGestor;
+        float proxBusquedaObjetivo;
 
         GestorDeMundo gestorEnlazado;
         float pesoMuelle = 1f;
@@ -50,7 +62,19 @@ namespace PortSemblant.Sonido
         public float PesoMuelle => pesoMuelle;
         public float PesoMercado => pesoMercado;
         public int MundoObjetivo => mundoObjetivo;
-        public float VolumenMaximo { get => volumenMaximo; set => volumenMaximo = Mathf.Clamp01(value); }
+        public float VolumenMaximo
+        {
+            get => volumenMaximo;
+            set
+            {
+                float nuevo = Mathf.Clamp01(value);
+                if (!Mathf.Approximately(volumenMaximo, nuevo))
+                {
+                    volumenMaximo = nuevo;
+                    volumenesSucios = true;
+                }
+            }
+        }
         public float VolumenEfectivoMuelle => fuenteMuelle ? fuenteMuelle.volume : 0f;
         public float VolumenEfectivoMercado => fuenteMercado ? fuenteMercado.volume : 0f;
 
@@ -74,6 +98,8 @@ namespace PortSemblant.Sonido
             clipMercado = mercado;
             objetivo = seguir;
             volumenMaximo = Mathf.Clamp(volumen, 0f, 0.5f);
+            fuentesListas = false;
+            InvalidarCacheFuentes();
             AsegurarFuentes();
             Actualizar();
         }
@@ -82,6 +108,8 @@ namespace PortSemblant.Sonido
         {
             ambientesMundos = mundos ?? Array.Empty<AmbienteDeMundo>();
             duracionCruceMundo = Mathf.Max(0.1f, duracionCruce);
+            fuentesListas = false;
+            InvalidarCacheFuentes();
             AsegurarFuentes();
             Actualizar();
         }
@@ -103,6 +131,7 @@ namespace PortSemblant.Sonido
                 pesoMuelle = 1f;
                 pesoMercado = 0f;
             }
+            volumenesSucios = true;
             AplicarVolumenes();
         }
 
@@ -110,22 +139,40 @@ namespace PortSemblant.Sonido
         public void AvanzarCruce(float dt)
         {
             AsegurarFuentes();
+            AvanzarCruceInterno(dt);
+            AplicarVolumenes();
+        }
+
+        bool AvanzarCruceInterno(float dt)
+        {
             float paso = Mathf.Max(0f, dt) / Mathf.Max(0.05f, duracionCruceMundo);
-            factorMundo1 = Mathf.MoveTowards(factorMundo1, mundoObjetivo == 1 ? 1f : 0f, paso);
+            bool cambio = false;
+            float meta1 = mundoObjetivo == 1 ? 1f : 0f;
+            if (factorMundo1 != meta1)
+            {
+                factorMundo1 = Mathf.MoveTowards(factorMundo1, meta1, paso);
+                cambio = true;
+            }
             for (int i = 0; i < factoresMundos.Length; i++)
             {
                 float meta = ambientesMundos[i].ordenMundo == mundoObjetivo ? 1f : 0f;
-                factoresMundos[i] = Mathf.MoveTowards(factoresMundos[i], meta, paso);
+                if (factoresMundos[i] != meta)
+                {
+                    factoresMundos[i] = Mathf.MoveTowards(factoresMundos[i], meta, paso);
+                    cambio = true;
+                }
             }
-            AplicarVolumenes();
+            return cambio;
         }
 
         void Awake() => AsegurarFuentes();
 
         void OnEnable()
         {
+            fuentesListas = false;
+            InvalidarCacheFuentes();
             AsegurarFuentes();
-            MezcladorDeVolumen.AlCambiarVolumenes += Actualizar;
+            MezcladorDeVolumen.AlCambiarVolumenes += AlCambiarVolumenes;
             if (Application.isPlaying)
             {
                 SceneManager.sceneLoaded += AlCargarEscena;
@@ -137,7 +184,7 @@ namespace PortSemblant.Sonido
 
         void OnDisable()
         {
-            MezcladorDeVolumen.AlCambiarVolumenes -= Actualizar;
+            MezcladorDeVolumen.AlCambiarVolumenes -= AlCambiarVolumenes;
             if (gestorEnlazado) gestorEnlazado.AlCambiarDeMundo -= AlCambiarDeMundo;
             gestorEnlazado = null;
             SceneManager.sceneLoaded -= AlCargarEscena;
@@ -147,44 +194,89 @@ namespace PortSemblant.Sonido
             DetenerYDescargar(fuenteMercado, clipMercado, ref retenidoMercado);
             for (int i = 0; i < fuentesMundos.Length; i++)
                 DetenerYDescargar(fuentesMundos[i], ambientesMundos[i].clip, ref retenidosMundos[i]);
+            InvalidarCacheFuentes();
+        }
+
+        void AlCambiarVolumenes()
+        {
+            volumenesSucios = true;
+            Actualizar();
         }
 
         void Update()
         {
+            bool cambio = false;
             if (Application.isPlaying)
             {
                 SincronizarMundoActivo(inmediato: false);
-                AvanzarCruce(Time.deltaTime);
+                cambio |= AvanzarCruceInterno(Time.deltaTime);
             }
-            Actualizar();
+            cambio |= ActualizarPosicionInterno();
+            float escalaGlobal = MezcladorDeVolumen.Ambiente;
+            if (cambio || volumenesSucios || !Mathf.Approximately(escalaGlobal, ultimaEscalaGlobal))
+                AplicarVolumenes();
         }
 
         public void Actualizar()
         {
+            ActualizarPosicionInterno();
+            volumenesSucios = true;
+            AplicarVolumenes();
+        }
+
+        bool ActualizarPosicionInterno()
+        {
             if (!objetivo)
             {
-                var mov = FindAnyObjectByType<MovimientoFigura>();
-                if (mov) objetivo = mov.transform;
-                else if (Camera.main) objetivo = Camera.main.transform;
+                FiguraEterea fig = FiguraEterea.Instancia;
+                if (fig) objetivo = fig.transform;
+                else if (!Application.isPlaying || Time.unscaledTime >= proxBusquedaObjetivo)
+                {
+                    proxBusquedaObjetivo = Time.unscaledTime + 0.5f;
+                    var mov = FindAnyObjectByType<MovimientoFigura>();
+                    if (mov) objetivo = mov.transform;
+                    else if (Camera.main) objetivo = Camera.main.transform;
+                }
             }
             float z = objetivo ? objetivo.position.z : -50f;
-            ActualizarConPosicion(z);
+            if (soloMuelle)
+            {
+                bool cambioMuelle = pesoMuelle != 1f || pesoMercado != 0f;
+                pesoMuelle = 1f;
+                pesoMercado = 0f;
+                ultimoZ = z;
+                return cambioMuelle;
+            }
+            if (!float.IsNaN(ultimoZ) && Mathf.Abs(z - ultimoZ) < 0.002f)
+                return false;
+
+            ultimoZ = z;
+            float u = Mathf.InverseLerp(inicioCruceZ, finCruceZ, z);
+            float nuevoMuelle = Mathf.Cos(u * Mathf.PI * 0.5f);
+            float nuevoMercado = Mathf.Sin(u * Mathf.PI * 0.5f);
+            bool cambio = Mathf.Abs(nuevoMuelle - pesoMuelle) > 0.0001f || Mathf.Abs(nuevoMercado - pesoMercado) > 0.0001f;
+            pesoMuelle = nuevoMuelle;
+            pesoMercado = nuevoMercado;
+            return cambio;
         }
 
         /// <summary>Calcula la mezcla de igual potencia entre muelle y mercado para una coordenada Z.</summary>
         public void ActualizarConPosicion(float z)
         {
             AsegurarFuentes();
+            ultimoZ = z;
             if (soloMuelle)
             {
                 pesoMuelle = 1f;
                 pesoMercado = 0f;
+                volumenesSucios = true;
                 AplicarVolumenes();
                 return;
             }
             float u = Mathf.InverseLerp(inicioCruceZ, finCruceZ, z);
             pesoMuelle = Mathf.Cos(u * Mathf.PI * 0.5f);
             pesoMercado = Mathf.Sin(u * Mathf.PI * 0.5f);
+            volumenesSucios = true;
             AplicarVolumenes();
         }
 
@@ -198,6 +290,7 @@ namespace PortSemblant.Sonido
         void AlDescargarEscena(Scene escena)
         {
             SincronizarMundoActivo(inmediato: false, forzarEscenas: true);
+            InvalidarCacheFuentes();
             AplicarVolumenes();
         }
 
@@ -205,7 +298,12 @@ namespace PortSemblant.Sonido
         {
             if (!gestorEnlazado)
             {
-                gestorEnlazado = FindAnyObjectByType<GestorDeMundo>();
+                gestorEnlazado = GestorDeMundo.Instancia;
+                if (!gestorEnlazado && (!Application.isPlaying || forzarEscenas || Time.unscaledTime >= proxBusquedaGestor))
+                {
+                    proxBusquedaGestor = Time.unscaledTime + 0.5f;
+                    gestorEnlazado = FindAnyObjectByType<GestorDeMundo>();
+                }
                 if (gestorEnlazado)
                 {
                     gestorEnlazado.AlCambiarDeMundo -= AlCambiarDeMundo;
@@ -270,12 +368,14 @@ namespace PortSemblant.Sonido
         {
             AsegurarFuentes();
             float escalaGlobal = MezcladorDeVolumen.Ambiente;
+            ultimaEscalaGlobal = escalaGlobal;
+            volumenesSucios = false;
             float ganancia1 = Mathf.Sin(Mathf.Clamp01(factorMundo1) * Mathf.PI * 0.5f);
 
             float volMuelle = pesoMuelle * ganancia1 * volumenMaximo * escalaGlobal;
             float volMercado = pesoMercado * ganancia1 * volumenMaximo * escalaGlobal;
-            AplicarAFuente(fuenteMuelle, clipMuelle, volMuelle, factorMundo1 > 0.0005f, ref retenidoMuelle);
-            AplicarAFuente(fuenteMercado, clipMercado, volMercado, factorMundo1 > 0.0005f && !soloMuelle, ref retenidoMercado);
+            AplicarAFuente(fuenteMuelle, clipMuelle, volMuelle, factorMundo1 > 0.0005f, ref retenidoMuelle, ref ultimoVolMuelle, ref detenidoMuelle);
+            AplicarAFuente(fuenteMercado, clipMercado, volMercado, factorMundo1 > 0.0005f && !soloMuelle, ref retenidoMercado, ref ultimoVolMercado, ref detenidoMercado);
 
             for (int i = 0; i < ambientesMundos.Length; i++)
             {
@@ -283,38 +383,60 @@ namespace PortSemblant.Sonido
                 float gan = Mathf.Sin(Mathf.Clamp01(f) * Mathf.PI * 0.5f);
                 float maxV = ambientesMundos[i].volumenMaximo > 0.0001f ? ambientesMundos[i].volumenMaximo : volumenMaximo;
                 float vol = gan * maxV * escalaGlobal;
-                AplicarAFuente(fuentesMundos[i], ambientesMundos[i].clip, vol, f > 0.0005f, ref retenidosMundos[i]);
+                AplicarAFuente(fuentesMundos[i], ambientesMundos[i].clip, vol, f > 0.0005f, ref retenidosMundos[i], ref ultimosVolMundos[i], ref detenidosMundos[i]);
             }
         }
 
-        void AplicarAFuente(AudioSource fuente, AudioClip clip, float volumen, bool activo, ref bool retenido)
+        void AplicarAFuente(AudioSource fuente, AudioClip clip, float volumen, bool activo, ref bool retenido, ref float ultimoVol, ref bool detenido)
         {
             if (!fuente) return;
             if (!Application.isPlaying)
             {
                 fuente.clip = clip;
                 fuente.volume = volumen;
+                ultimoVol = volumen;
                 return;
             }
 
             if (activo && clip)
             {
+                detenido = false;
                 if (!retenido)
                 {
                     MemoriaSonido.Retener(clip);
                     retenido = true;
                 }
                 if (fuente.clip != clip) fuente.clip = clip;
-                fuente.volume = volumen;
+                if (Mathf.Abs(volumen - ultimoVol) > 0.0001f)
+                {
+                    fuente.volume = volumen;
+                    ultimoVol = volumen;
+                }
                 if (isActiveAndEnabled && !fuente.isPlaying)
                 {
                     MemoriaSonido.AsegurarCargado(clip);
                     fuente.Play();
                 }
             }
-            else
+            else if (!detenido)
             {
                 DetenerYDescargar(fuente, clip, ref retenido);
+                ultimoVol = 0f;
+                detenido = true;
+            }
+        }
+
+        void InvalidarCacheFuentes()
+        {
+            volumenesSucios = true;
+            ultimoVolMuelle = -1f;
+            ultimoVolMercado = -1f;
+            detenidoMuelle = false;
+            detenidoMercado = false;
+            for (int i = 0; i < ultimosVolMundos.Length; i++)
+            {
+                ultimosVolMundos[i] = -1f;
+                detenidosMundos[i] = false;
             }
         }
 
@@ -340,6 +462,10 @@ namespace PortSemblant.Sonido
 
         void AsegurarFuentes()
         {
+            int n = ambientesMundos != null ? ambientesMundos.Length : 0;
+            if (fuentesListas && fuenteMuelle && fuenteMercado && fuentesMundos.Length == n)
+                return;
+
             if (!fuenteMuelle) fuenteMuelle = CrearFuente("Ambiente · Muelle", clipMuelle);
             if (!fuenteMercado) fuenteMercado = CrearFuente("Ambiente · Mercado", clipMercado);
             if (!Application.isPlaying)
@@ -348,12 +474,14 @@ namespace PortSemblant.Sonido
                 fuenteMercado.clip = clipMercado;
             }
 
-            int n = ambientesMundos != null ? ambientesMundos.Length : 0;
             if (fuentesMundos.Length != n)
             {
                 fuentesMundos = new AudioSource[n];
                 factoresMundos = new float[n];
                 retenidosMundos = new bool[n];
+                ultimosVolMundos = new float[n];
+                detenidosMundos = new bool[n];
+                for (int i = 0; i < n; i++) ultimosVolMundos[i] = -1f;
             }
             for (int i = 0; i < n; i++)
             {
@@ -362,6 +490,7 @@ namespace PortSemblant.Sonido
                 if (!Application.isPlaying)
                     fuentesMundos[i].clip = ambientesMundos[i].clip;
             }
+            fuentesListas = true;
         }
 
         AudioSource CrearFuente(string nombre, AudioClip clip)

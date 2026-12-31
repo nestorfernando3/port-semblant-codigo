@@ -5,6 +5,7 @@ using PortSemblant.Mundos;
 using PortSemblant.Personajes;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PortSemblant.Edicion.Mundos
 {
@@ -177,8 +178,10 @@ namespace PortSemblant.Edicion.Mundos
             // Cosa: pista de baile empedrada con círculo pintado frente a la tarima.
             Transform pista = MaterialesBase.Contenedor("Pista de baile", c);
             pista.localPosition = new Vector3(0f, 0.04f, 1.85f);
-            MaterialesBase.Pieza(PrimitiveType.Cylinder, "CirculoPista", pista, Vector3.zero, new Vector3(2.3f, 0.04f, 2.3f), MaterialM5("piedra_clara"), false);
-            MaterialesBase.Pieza(PrimitiveType.Cylinder, "CentroPista", pista, new Vector3(0f, 0.02f, 0f), new Vector3(1.15f, 0.04f, 1.15f), telaFiesta, false);
+            MaterialesBase.Pieza(PrimitiveType.Cylinder, "CirculoPista", pista, Vector3.zero, new Vector3(2.3f, 0.04f, 2.3f), MaterialM5("piedra_clara"), false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Pieza(PrimitiveType.Cylinder, "CentroPista", pista, new Vector3(0f, 0.02f, 0f), new Vector3(1.15f, 0.04f, 1.15f), telaFiesta, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             pista.gameObject.AddComponent<VolumenDeEncuadre>().Preparar(new Vector3(1.9f, 0.60f, 1.6f), new Vector3(0f, 0.28f, 0f));
 
             // Tres habitantes a medio vestir en gestos y alturas distintas (nunca fila mirando al frente).
@@ -303,14 +306,18 @@ namespace PortSemblant.Edicion.Mundos
             Transform visGris = MaterialesBase.Contenedor("PostalPasajeGrisalla", caballete);
             visGris.localPosition = new Vector3(0f, 1.54f, 0.16f);
             visGris.localRotation = Quaternion.Euler(-8f, 0f, 0f);
-            MaterialesBase.Caja("LaminaGris", visGris, 0f, 0f, 0f, 1.08f, 0.76f, 0.04f, m.Claro, false);
-            MaterialesBase.Caja("TelonGris", visGris, 0f, 0.06f, 0.03f, 0.72f, 0.44f, 0.02f, m.Oscuro, false);
-            MaterialesBase.Caja("HorizonteGris", visGris, 0f, -0.18f, 0.035f, 0.88f, 0.08f, 0.015f, MaterialM5("piedra_calle"), false);
+            MaterialesBase.Caja("LaminaGris", visGris, 0f, 0f, 0f, 1.08f, 0.76f, 0.04f, m.Claro, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Caja("TelonGris", visGris, 0f, 0.06f, 0.03f, 0.72f, 0.44f, 0.02f, m.Oscuro, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Caja("HorizonteGris", visGris, 0f, -0.18f, 0.035f, 0.88f, 0.08f, 0.015f, MaterialM5("piedra_calle"), false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
 
             Transform visRehecha = MaterialesBase.Contenedor("PostalPasajeRehecha", caballete);
             visRehecha.localPosition = new Vector3(0f, 1.54f, 0.16f);
             visRehecha.localRotation = Quaternion.Euler(-8f, 0f, 0f);
-            MaterialesBase.Caja("LaminaAmpliada", visRehecha, 0f, 0f, 0f, 1.26f, 0.88f, 0.04f, MaterialM5("luz_fiesta"), false);
+            MaterialesBase.Caja("LaminaAmpliada", visRehecha, 0f, 0f, 0f, 1.26f, 0.88f, 0.04f, MaterialM5("luz_fiesta"), false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             PonerTrazoPintado("PostalTelonTrazo", visRehecha, "relectura_telon", new Vector3(0.06f, 0.02f, 0.04f), MaterialM5("tela_fiesta"), 0f, 0.62f);
             PonerTrazoPintado("PostalMarTrazo", visRehecha, "relectura_mar", new Vector3(0.08f, -0.06f, 0.045f), MaterialM5("estuco_fachada"), 0f, 0.62f);
             visRehecha.gameObject.SetActive(false);
@@ -318,7 +325,8 @@ namespace PortSemblant.Edicion.Mundos
             Transform visRehechaUsoB = MaterialesBase.Contenedor("PostalPasajeRehechaTaller", caballete);
             visRehechaUsoB.localPosition = new Vector3(0f, 1.54f, 0.16f);
             visRehechaUsoB.localRotation = Quaternion.Euler(-8f, 0f, 0f);
-            MaterialesBase.Caja("LaminaTaller", visRehechaUsoB, 0f, 0f, 0f, 1.32f, 0.90f, 0.04f, MaterialM5("estuco_fachada"), false);
+            MaterialesBase.Caja("LaminaTaller", visRehechaUsoB, 0f, 0f, 0f, 1.32f, 0.90f, 0.04f, MaterialM5("estuco_fachada"), false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             PonerTrazoPintado("PostalTallerMarco", visRehechaUsoB, "relectura_marco", new Vector3(0f, 0.02f, 0.04f), MaterialM5("tela_fiesta"), 4f, 0.64f);
             PonerTrazoPintado("PostalTallerFirma", visRehechaUsoB, "relectura_mar", new Vector3(0.04f, -0.08f, 0.048f), MaterialM5("luz_fiesta"), -3f, 0.58f);
             visRehechaUsoB.gameObject.SetActive(false);
@@ -471,7 +479,8 @@ namespace PortSemblant.Edicion.Mundos
             // Pared del fondo (z = -5,36): postal de la fachada (carte_maison) y dibujo a mano de la mesa tapándola a medias en Uso 1.
             Transform postalPared = MaterialesBase.Contenedor("PostalParedCasa", k);
             postalPared.localPosition = new Vector3(0.02f, 1.64f, -5.36f);
-            MaterialesBase.Caja("MarcoPostalPared", postalPared, 0f, 0f, -0.02f, 1.26f, 0.92f, 0.03f, MaterialM5("madera_oscura"), false);
+            MaterialesBase.Caja("MarcoPostalPared", postalPared, 0f, 0f, -0.02f, 1.26f, 0.92f, 0.03f, MaterialM5("madera_oscura"), false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             MaterialesBase.Lamina(MaterialesBase.Caja("PostalParedPlaca", postalPared, 0f, 0f, 0.01f, 1.18f, 0.84f, 0.02f, m.Impreso, false), "carte_maison");
 
             Transform dibujoMesaPared = MaterialesBase.Contenedor("DibujoMesaPared", k);
@@ -483,10 +492,12 @@ namespace PortSemblant.Edicion.Mundos
             mrDib.sharedMaterial = MaterialM5("dibujo_mesa_pared");
             mrDib.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // Dos tiras de cinta de papel pegando el dibujo a mano sobre la pared y la media postal.
-            MaterialesBase.Caja("CintaDibujoIzq", dibujoMesaPared, 0.44f, 0.41f, 0.012f, 0.16f, 0.055f, 0.012f, MaterialM5("tela"), false)
-                .localRotation = Quaternion.Euler(0f, 0f, 26f);
-            MaterialesBase.Caja("CintaDibujoDer", dibujoMesaPared, -0.44f, 0.41f, 0.012f, 0.16f, 0.055f, 0.012f, MaterialM5("tela"), false)
-                .localRotation = Quaternion.Euler(0f, 0f, -22f);
+            Transform cintaIzq = MaterialesBase.Caja("CintaDibujoIzq", dibujoMesaPared, 0.44f, 0.41f, 0.012f, 0.16f, 0.055f, 0.012f, MaterialM5("tela"), false);
+            cintaIzq.localRotation = Quaternion.Euler(0f, 0f, 26f);
+            cintaIzq.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            Transform cintaDer = MaterialesBase.Caja("CintaDibujoDer", dibujoMesaPared, -0.44f, 0.41f, 0.012f, 0.16f, 0.055f, 0.012f, MaterialM5("tela"), false);
+            cintaDer.localRotation = Quaternion.Euler(0f, 0f, -22f);
+            cintaDer.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             Transform puntoAgarreDibujo = CrearAnclaM5("PuntoAgarreDibujo", dibujoMesaPared, new Vector3(0.52f, 0.04f, 0.01f));
             dibujoMesaPared.gameObject.SetActive(false);
 
@@ -498,9 +509,12 @@ namespace PortSemblant.Edicion.Mundos
             // Farol dejado en la banqueta de la entrada cuando entra quien habita la casa (Uso 1).
             Transform farolEntrada = MaterialesBase.Contenedor("FarolDejadoEntrada", k);
             farolEntrada.localPosition = new Vector3(1.88f, 0.47f, -0.58f);
-            MaterialesBase.Caja("FarolEntradaBase", farolEntrada, 0f, 0.04f, 0f, 0.18f, 0.08f, 0.18f, hierro, false);
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "FarolEntradaGlobo", farolEntrada, new Vector3(0f, 0.19f, 0f), new Vector3(0.18f, 0.22f, 0.18f), MaterialM5("luz_fiesta"), false);
-            MaterialesBase.Caja("FarolEntradaTapa", farolEntrada, 0f, 0.31f, 0f, 0.20f, 0.05f, 0.20f, hierro, false);
+            MaterialesBase.Caja("FarolEntradaBase", farolEntrada, 0f, 0.04f, 0f, 0.18f, 0.08f, 0.18f, hierro, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Pieza(PrimitiveType.Sphere, "FarolEntradaGlobo", farolEntrada, new Vector3(0f, 0.19f, 0f), new Vector3(0.18f, 0.22f, 0.18f), MaterialM5("luz_fiesta"), false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Caja("FarolEntradaTapa", farolEntrada, 0f, 0.31f, 0f, 0.20f, 0.05f, 0.20f, hierro, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             farolEntrada.gameObject.SetActive(false);
 
             // Charco cálido pintado dentro del salón bajo la lámpara de techo (sobre alfombra y solera).
@@ -669,10 +683,12 @@ namespace PortSemblant.Edicion.Mundos
 
             // Caballete de obra junto al costado de ladrillo fresco con la postal-plano que sirvió para levantar la casa.
             Transform cabPlano = InstanciarM5("M5_CaballetePostal", k, new Vector3(5.25f, 0f, 0.85f), -28f, "CaballetePlanoPostal", conColision: false);
-            MaterialesBase.Caja("PlanoPostalBase", cabPlano, 0f, 1.54f, 0.16f, 1.04f, 0.72f, 0.03f, m.Papel, false)
-                .localRotation = Quaternion.Euler(-8f, 0f, 0f);
-            MaterialesBase.Caja("PlanoPostalSilueta", cabPlano, 0f, 1.50f, 0.19f, 0.56f, 0.42f, 0.02f, MaterialM5("estuco_fachada"), false)
-                .localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            Transform planoBase = MaterialesBase.Caja("PlanoPostalBase", cabPlano, 0f, 1.54f, 0.16f, 1.04f, 0.72f, 0.03f, m.Papel, false);
+            planoBase.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            planoBase.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            Transform planoSil = MaterialesBase.Caja("PlanoPostalSilueta", cabPlano, 0f, 1.50f, 0.19f, 0.56f, 0.42f, 0.02f, MaterialM5("estuco_fachada"), false);
+            planoSil.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            planoSil.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
 
             // Cosa: la casa real habitada y su puerta abierta hacia la sala iluminada.
             Transform cosa = MaterialesBase.Contenedor("Casa habitada", k);
@@ -815,8 +831,10 @@ namespace PortSemblant.Edicion.Mundos
 
             MaterialesBase.Caja("PosteBase", poste, 0f, 0.08f, 0f, 0.34f, 0.16f, 0.34f, MaterialM5("piedra_calle"), false);
             MaterialesBase.Caja("PosteFuste", poste, 0f, 0.64f, 0f, 0.16f, 1.12f, 0.16f, maderaOsc, false);
-            MaterialesBase.Caja("PosteArgolla", poste, -0.09f, 1.16f, 0f, 0.12f, 0.12f, 0.06f, hierro, false);
-            MaterialesBase.Pieza(PrimitiveType.Sphere, "PosteFarolillo", poste, new Vector3(0f, 1.28f, 0f), new Vector3(0.18f, 0.18f, 0.18f), luz, false);
+            MaterialesBase.Caja("PosteArgolla", poste, -0.09f, 1.16f, 0f, 0.12f, 0.12f, 0.06f, hierro, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            MaterialesBase.Pieza(PrimitiveType.Sphere, "PosteFarolillo", poste, new Vector3(0f, 1.28f, 0f), new Vector3(0.18f, 0.18f, 0.18f), luz, false)
+                .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             Transform anclaPoste = CrearAnclaM5("PuntoAnclaPoste", poste, new Vector3(-0.14f, 1.16f, 0f));
             CrearCharcoPintado(poste, "PosteHilo", new Vector3(-0.35f, 0.035f, -0.10f), 1.85f, 1.55f, 42f);
 
@@ -930,8 +948,10 @@ namespace PortSemblant.Edicion.Mundos
             if (!habitante || !tela) return;
             Transform banda = MaterialesBase.Caja("BandaMedioVestir", habitante, 0f, 1.12f, 0.24f, 0.54f, 0.14f, 0.08f, tela, false);
             banda.localRotation = Quaternion.Euler(0f, 0f, inclinacionZ);
-            MaterialesBase.Caja("CaboSuelto", habitante, inclinacionZ > 0f ? 0.24f : -0.24f, 0.86f, 0.22f, 0.12f, 0.42f, 0.06f, tela, false)
-                .localRotation = Quaternion.Euler(0f, 0f, -inclinacionZ * 0.4f);
+            banda.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            Transform cabo = MaterialesBase.Caja("CaboSuelto", habitante, inclinacionZ > 0f ? 0.24f : -0.24f, 0.86f, 0.22f, 0.12f, 0.42f, 0.06f, tela, false);
+            cabo.localRotation = Quaternion.Euler(0f, 0f, -inclinacionZ * 0.4f);
+            cabo.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
         }
     }
 }

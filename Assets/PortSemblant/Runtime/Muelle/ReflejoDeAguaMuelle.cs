@@ -53,6 +53,10 @@ namespace PortSemblant.Muelle
         MaterialPropertyBlock bloque;
         Transform objetivoCache;
         MenuDePartida menuCache;
+        float siguienteBusquedaMenu;
+        bool bloqueInicializado;
+        float ultAperturaBloque, ultTemblorBloque, ultDeshacerBloque, ultOpacidadBloque, ultFaseBloque;
+        Vector2 ultCentroOndaBloque;
         Vector3 posicionObjetivoPrevia;
         bool previoInicializado;
         float velocidadMedida;
@@ -179,12 +183,29 @@ namespace PortSemblant.Muelle
             Transform obj = ResolverObjetivo();
             if (!obj)
             {
-                opacidadActual = 0f;
-                AplicarBloque();
+                if (opacidadActual > 0f || (mallaReflejo && mallaReflejo.enabled))
+                {
+                    opacidadActual = 0f;
+                    AplicarBloque();
+                }
                 return;
             }
 
             Vector3 posActual = obj.position;
+            if ((modo == ModoReflejoAgua.PrologoMuelle && posActual.z > zFinDesvanecer + 1f) ||
+                visibilidadExterna <= 0.001f)
+            {
+                if (opacidadActual > 0f || (mallaReflejo && mallaReflejo.enabled))
+                {
+                    opacidadActual = 0f;
+                    AplicarBloque();
+                }
+                posicionObjetivoPrevia = posActual;
+                previoInicializado = true;
+                velocidadMedida = 0f;
+                temblorActual = 0f;
+                return;
+            }
             if (!previoInicializado)
             {
                 posicionObjetivoPrevia = posActual;
@@ -234,7 +255,11 @@ namespace PortSemblant.Muelle
         void LateUpdate()
         {
             if (!Application.isPlaying) return;
-            if (!menuCache) menuCache = FindAnyObjectByType<MenuDePartida>();
+            if (!menuCache && Time.unscaledTime >= siguienteBusquedaMenu)
+            {
+                siguienteBusquedaMenu = Time.unscaledTime + 0.5f;
+                menuCache = FindAnyObjectByType<MenuDePartida>();
+            }
             if (menuCache && menuCache.Abierto) return;
             AvanzarPaso(Time.deltaTime);
         }
@@ -276,7 +301,6 @@ namespace PortSemblant.Muelle
                 transform.position = new Vector3(p.x, alturaAgua + offsetAguaY, p.z) + dir * (largoPlano * 0.44f);
                 transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
             }
-            AplicarEscalaPlano();
         }
 
         void ActualizarOpacidad()
@@ -307,15 +331,36 @@ namespace PortSemblant.Muelle
             if (mallaReflejo.enabled != activo) mallaReflejo.enabled = activo;
             if (!activo) return;
 
+            float apertura = AperturaCirculoNormalizada;
+            if (bloqueInicializado &&
+                Mathf.Abs(apertura - ultAperturaBloque) < 0.0002f &&
+                Mathf.Abs(temblorActual - ultTemblorBloque) < 0.0005f &&
+                Mathf.Abs(deshacerActual - ultDeshacerBloque) < 0.0005f &&
+                Mathf.Abs(opacidadActual - ultOpacidadBloque) < 0.0005f &&
+                Mathf.Abs(faseInterna - ultFaseBloque) < 0.0001f &&
+                (centroOndaUv - ultCentroOndaBloque).sqrMagnitude < 1e-6f)
+                return;
+
             bloque ??= new MaterialPropertyBlock();
             mallaReflejo.GetPropertyBlock(bloque);
-            bloque.SetFloat(IdApertura, AperturaCirculoNormalizada);
+            if (!bloqueInicializado)
+            {
+                bloque.SetFloat(IdAspecto, aspectoPlano);
+                bloque.SetFloat(IdFranjas, franjasHorizontales);
+                bloque.SetFloat(IdGiroApertura, giroAperturaRad);
+                bloqueInicializado = true;
+            }
+            ultAperturaBloque = apertura;
+            ultTemblorBloque = temblorActual;
+            ultDeshacerBloque = deshacerActual;
+            ultOpacidadBloque = opacidadActual;
+            ultFaseBloque = faseInterna;
+            ultCentroOndaBloque = centroOndaUv;
+
+            bloque.SetFloat(IdApertura, apertura);
             bloque.SetFloat(IdTemblor, temblorActual);
             bloque.SetFloat(IdDeshacer, deshacerActual);
             bloque.SetFloat(IdOpacidad, opacidadActual);
-            bloque.SetFloat(IdAspecto, aspectoPlano);
-            bloque.SetFloat(IdFranjas, franjasHorizontales);
-            bloque.SetFloat(IdGiroApertura, giroAperturaRad);
             bloque.SetFloat(IdFase, faseInterna);
             bloque.SetVector(IdCentroOnda, new Vector4(centroOndaUv.x, centroOndaUv.y, 0f, 0f));
             mallaReflejo.SetPropertyBlock(bloque);

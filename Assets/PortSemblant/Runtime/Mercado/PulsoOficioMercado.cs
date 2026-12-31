@@ -236,6 +236,7 @@ namespace PortSemblant.Mercado
             esCelebracion = false;
             AplicarClaridadOficio(OpcionesDelJuego.ReducirMovimiento ? 1f : 0.65f);
             ReproducirSonidoOficio(banco, volumen: 0.78f);
+            enabled = true;
         }
 
         public void CelebrarOficio(float segundos, BancoSonidoMercado banco, bool existeOficioDePuesto)
@@ -250,6 +251,7 @@ namespace PortSemblant.Mercado
                 tiempoDesprendimiento = 0f;
             }
             ReproducirSonidoOficio(banco, volumen: 0.88f);
+            enabled = true;
         }
 
         public void RestaurarEstado(bool revelado, bool inmediato, bool existeOficioDePuesto)
@@ -270,6 +272,7 @@ namespace PortSemblant.Mercado
             }
             aficheDesprendido = revelado && !tieneOficioPropio;
             tiempoDesprendimiento = inmediato ? 2.0f : 0f;
+            enabled = !tieneOficioPropio && aficheDesprendido && letreroImpreso && baseLetreroGuardada && tiempoDesprendimiento < 1.3f;
         }
 
         void OnDisable() => AplicarClaridadOficio(0f);
@@ -348,11 +351,22 @@ namespace PortSemblant.Mercado
                         OcultarRenderersLetrero();
                 }
             }
+
+            bool pulsoActivo = duracionPulso > 0f && tiempoPulso < duracionPulso;
+            bool caidaActiva = !tieneOficioPropio && aficheDesprendido && letreroImpreso && baseLetreroGuardada && tiempoDesprendimiento < 1.3f;
+            if (!pulsoActivo && !caidaActiva)
+                enabled = false;
         }
+
+        bool claridadOficioInicializada;
 
         void AplicarClaridadOficio(float peso)
         {
-            claridadActual = Mathf.Clamp01(peso);
+            float nueva = Mathf.Clamp01(peso);
+            if (claridadOficioInicializada && Mathf.Abs(nueva - claridadActual) < 0.002f)
+                return;
+            claridadOficioInicializada = true;
+            claridadActual = nueva;
             bool activar = claridadActual > 0.005f;
 
             for (int i = 0; i < gruposOficio.Count; i++)

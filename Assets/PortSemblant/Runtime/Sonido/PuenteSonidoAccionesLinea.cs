@@ -1,6 +1,7 @@
 using PortSemblant.Comun;
 using PortSemblant.Juego;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PortSemblant.Sonido
 {
@@ -15,6 +16,7 @@ namespace PortSemblant.Sonido
 
         GestorDeMundo gestorEnlazado;
         HiloDeTinta hiloEnlazado;
+        float proxBusqueda;
 
         public SonidoAccionesLinea Sonido => sonidoLinea;
         public int AccionesRecibidas { get; private set; }
@@ -43,8 +45,10 @@ namespace PortSemblant.Sonido
         public void Conectar(GestorDeMundo gestor = null, HiloDeTinta hilo = null)
         {
             AsegurarSonido();
-            EnlazarGestor(gestor ? gestor : FindAnyObjectByType<GestorDeMundo>());
-            EnlazarHilo(hilo ? hilo : FindAnyObjectByType<HiloDeTinta>());
+            GestorDeMundo g = gestor ? gestor : (GestorDeMundo.Instancia ? GestorDeMundo.Instancia : FindAnyObjectByType<GestorDeMundo>());
+            EnlazarGestor(g);
+            HiloDeTinta h = hilo ? hilo : ResolverHilo(g);
+            EnlazarHilo(h);
         }
 
         public void Desconectar()
@@ -84,19 +88,58 @@ namespace PortSemblant.Sonido
         void OnEnable()
         {
             AsegurarSonido();
-            if (Application.isPlaying) Conectar();
+            if (Application.isPlaying)
+            {
+                SceneManager.sceneLoaded += AlCargarEscena;
+                Conectar();
+            }
         }
 
         void Update()
         {
             if (!Application.isPlaying) return;
-            if (!gestorEnlazado) EnlazarGestor(FindAnyObjectByType<GestorDeMundo>());
-            if (!hiloEnlazado) EnlazarHilo(FindAnyObjectByType<HiloDeTinta>());
+            if (gestorEnlazado && hiloEnlazado) return;
+            if (Time.unscaledTime < proxBusqueda) return;
+            proxBusqueda = Time.unscaledTime + 0.5f;
+
+            if (!gestorEnlazado)
+                EnlazarGestor(GestorDeMundo.Instancia ? GestorDeMundo.Instancia : FindAnyObjectByType<GestorDeMundo>());
+            if (!hiloEnlazado)
+                EnlazarHilo(ResolverHilo(gestorEnlazado));
         }
 
-        void OnDisable() => Desconectar();
+        void OnDisable()
+        {
+            SceneManager.sceneLoaded -= AlCargarEscena;
+            Desconectar();
+        }
 
-        void OnDestroy() => Desconectar();
+        void OnDestroy()
+        {
+            SceneManager.sceneLoaded -= AlCargarEscena;
+            Desconectar();
+        }
+
+        void AlCargarEscena(Scene _, LoadSceneMode __)
+        {
+            proxBusqueda = 0f;
+            if (!gestorEnlazado || !hiloEnlazado) Conectar();
+        }
+
+        static HiloDeTinta ResolverHilo(GestorDeMundo gestor)
+        {
+            if (gestor && gestor.Figura)
+            {
+                HiloDeTinta h = gestor.Figura.GetComponentInChildren<HiloDeTinta>(true);
+                if (h) return h;
+            }
+            if (FiguraEterea.Instancia)
+            {
+                HiloDeTinta h = FiguraEterea.Instancia.GetComponentInChildren<HiloDeTinta>(true);
+                if (h) return h;
+            }
+            return FindAnyObjectByType<HiloDeTinta>();
+        }
 
         void AlAccion(AccionDeLinea accion, Vector3 posicionMundo) => ProcesarAccion(accion, posicionMundo);
 

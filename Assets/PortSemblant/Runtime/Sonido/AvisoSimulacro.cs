@@ -42,6 +42,8 @@ namespace PortSemblant.Sonido
         bool enRegreso;
         bool fuenteConfigurada;
         bool nivelSincronizado;
+        bool clipSincronizado;
+        float proxBusquedaGestor;
 
         public int DescargasInactivasEjecutadas { get; private set; }
 
@@ -60,6 +62,7 @@ namespace PortSemblant.Sonido
             set
             {
                 candidata = value;
+                clipSincronizado = false;
                 if (seleccion) seleccion.Candidata = value;
                 else AplicarClip();
             }
@@ -77,6 +80,7 @@ namespace PortSemblant.Sonido
             candidata = inicial;
             volumenMaximo = Mathf.Clamp01(maxVolumen);
             nivelSincronizado = false;
+            clipSincronizado = false;
             ConfigurarFuente();
             AplicarClip();
             AplicarNivel();
@@ -89,6 +93,7 @@ namespace PortSemblant.Sonido
             porMundo = bancos ?? Array.Empty<BancoSimulacroMundo>();
             if (seleccion && isActiveAndEnabled) seleccion.AlCambiar += AlCambiarSeleccion;
             nivelSincronizado = false;
+            clipSincronizado = false;
             ConfigurarFuente();
             AplicarClip();
             AplicarNivel();
@@ -106,6 +111,7 @@ namespace PortSemblant.Sonido
             if (enRegreso) pulsoSilueta = 0f;
             mundoActual = objetivo;
             nivelSincronizado = false;
+            clipSincronizado = false;
             ConfigurarFuente();
             AplicarClip();
             AplicarNivel();
@@ -143,6 +149,7 @@ namespace PortSemblant.Sonido
             if (seleccion) seleccion.AlCambiar += AlCambiarSeleccion;
             ultimoOrdenSincronizado = -1;
             nivelSincronizado = false;
+            clipSincronizado = false;
             if (Application.isPlaying)
             {
                 SceneManager.sceneLoaded += AlCambiarEscenas;
@@ -164,6 +171,7 @@ namespace PortSemblant.Sonido
             gestorEnlazado = null;
             ultimoOrdenSincronizado = -1;
             nivelSincronizado = false;
+            clipSincronizado = false;
             SceneManager.sceneLoaded -= AlCambiarEscenas;
             SceneManager.sceneUnloaded -= AlDescargarEscena;
 
@@ -186,8 +194,12 @@ namespace PortSemblant.Sonido
         /// <summary>Avanza la rampa del aviso. Público para pruebas deterministas.</summary>
         public void Avanzar(float dt)
         {
+            if (fuenteConfigurada && clipSincronizado && nivelSincronizado
+                && Mathf.Approximately(valor, nivelActual) && pulsoSilueta <= 0f)
+                return;
+
             if (!fuenteConfigurada) ConfigurarFuente();
-            if (!fuente || fuente.clip != ClipPara(mundoActual, Candidata)) AplicarClip();
+            if (!clipSincronizado || !fuente) AplicarClip();
 
             float paso = Mathf.Max(0f, dt);
             float previoNivel = nivelActual;
@@ -212,6 +224,7 @@ namespace PortSemblant.Sonido
             nivelActual = valor;
             if (valor <= 0.0001f) pulsoSilueta = 0f;
             nivelSincronizado = false;
+            clipSincronizado = false;
             ConfigurarFuente();
             AplicarClip();
             AplicarNivel();
@@ -226,6 +239,7 @@ namespace PortSemblant.Sonido
         void AlCambiarSeleccion(CandidataSimulacro _)
         {
             nivelSincronizado = false;
+            clipSincronizado = false;
             AplicarClip();
         }
 
@@ -243,7 +257,12 @@ namespace PortSemblant.Sonido
         {
             if (!gestorEnlazado)
             {
-                gestorEnlazado = FindAnyObjectByType<GestorDeMundo>();
+                gestorEnlazado = GestorDeMundo.Instancia;
+                if (!gestorEnlazado && (!Application.isPlaying || forzarEscenas || Time.unscaledTime >= proxBusquedaGestor))
+                {
+                    proxBusquedaGestor = Time.unscaledTime + 0.5f;
+                    gestorEnlazado = FindAnyObjectByType<GestorDeMundo>();
+                }
                 if (gestorEnlazado)
                 {
                     gestorEnlazado.AlCambiarDeMundo -= AlCambiarDeMundo;
@@ -366,6 +385,7 @@ namespace PortSemblant.Sonido
         {
             if (!fuente) return;
             AudioClip elegido = ClipPara(mundoActual, Candidata);
+            clipSincronizado = true;
             if (fuente.clip == elegido && clipRetenido == elegido) return;
 
             bool sonaba = fuente.isPlaying;

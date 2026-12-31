@@ -32,8 +32,13 @@ namespace PortSemblant.Mercado
         [SerializeField] PosturaFigurante postura = PosturaFigurante.DePie;
 
         EsqueletoPersonaje esqueleto;
+        Transform cabezaCache;
         MurmulloDeVoz murmullo;
         Transform companero;
+
+        static Camera camaraCacheEstatica;
+        static int fotogramaCamaraCache = -1;
+        const float DistanciaDormirCuad = 42f * 42f;
 
         bool hablando;
         bool escuchando;
@@ -41,6 +46,7 @@ namespace PortSemblant.Mercado
         float intensidadFrio;
         float relojVaho;
         float pesoHabla;
+        bool poseEstaticaAplicada;
 
         Transform[] bolitasVaho;
         float[] edadVaho;
@@ -61,9 +67,11 @@ namespace PortSemblant.Mercado
             PosturaFigurante.InclinadoMesa => 1.80f,
             _ => 1.94f,
         };
-        public Vector3 PosicionCabeza => esqueleto != null && esqueleto.Cabeza
-            ? esqueleto.Cabeza.position
-            : transform.position + Vector3.up * (AlturaGlobo - 0.30f);
+        public Vector3 PosicionCabeza => cabezaCache
+            ? cabezaCache.position
+            : (esqueleto != null && esqueleto.Cabeza
+                ? esqueleto.Cabeza.position
+                : transform.position + Vector3.up * (AlturaGlobo - 0.30f));
 
         public void ConfigurarEnEditor(int semilla, bool estaSentado = false)
         {
@@ -90,8 +98,10 @@ namespace PortSemblant.Mercado
                     Destroy(mb);
 
             esqueleto = new EsqueletoPersonaje(transform);
+            cabezaCache = esqueleto.Cabeza;
             OcultarAccesoriosDeOtroBarrio();
             AplicarPose(0f);
+            poseEstaticaAplicada = false;
             OrigenEstable.Fijar(gameObject);
 
             if (!murmullo)
@@ -114,6 +124,8 @@ namespace PortSemblant.Mercado
 
         public void FijarTurno(bool estaHablando, bool estaEscuchando)
         {
+            if (hablando != estaHablando || escuchando != estaEscuchando)
+                poseEstaticaAplicada = false;
             hablando = estaHablando;
             escuchando = estaEscuchando;
             if (murmullo) murmullo.FijarHablando(estaHablando);
@@ -121,22 +133,60 @@ namespace PortSemblant.Mercado
 
         public void AplicarFrio(float intensidad, float dt)
         {
+            float prev = intensidadFrio;
             intensidadFrio = Mathf.MoveTowards(intensidadFrio, Mathf.Clamp01(intensidad), dt * 3.0f);
+            if (Mathf.Abs(intensidadFrio - prev) > 0.001f)
+                poseEstaticaAplicada = false;
             ActualizarVaho(dt);
+        }
+
+        static Camera ObtenerCamaraActiva()
+        {
+            int frame = Time.frameCount;
+            if (fotogramaCamaraCache != frame || !camaraCacheEstatica || !camaraCacheEstatica.isActiveAndEnabled)
+            {
+                fotogramaCamaraCache = frame;
+                if (!camaraCacheEstatica || !camaraCacheEstatica.isActiveAndEnabled)
+                    camaraCacheEstatica = Camera.main;
+            }
+            return camaraCacheEstatica;
         }
 
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
-            relojGesto += dt;
+            if (dt <= 0f) return;
+            if (!OpcionesDelJuego.ReducirMovimiento)
+                relojGesto += dt;
+            float prevPeso = pesoHabla;
             pesoHabla = Mathf.MoveTowards(pesoHabla, hablando ? 1f : 0f, dt * 4.8f);
+            if (Mathf.Abs(pesoHabla - prevPeso) > 0.0005f)
+                poseEstaticaAplicada = false;
         }
 
         void LateUpdate()
         {
             if (esqueleto == null) return;
-            OcultarAccesoriosDeOtroBarrio();
-            AplicarPose(OpcionesDelJuego.ReducirMovimiento ? 0f : relojGesto);
+            bool reducir = OpcionesDelJuego.ReducirMovimiento;
+            bool quietoEnReposo = !hablando && !escuchando && pesoHabla <= 0.001f && intensidadFrio <= 0.1f;
+
+            if (reducir)
+            {
+                if (poseEstaticaAplicada) return;
+                AplicarPose(0f);
+                poseEstaticaAplicada = quietoEnReposo || Mathf.Abs(pesoHabla - (hablando ? 1f : 0f)) <= 0.001f;
+                return;
+            }
+
+            poseEstaticaAplicada = false;
+            if (quietoEnReposo)
+            {
+                Camera cam = ObtenerCamaraActiva();
+                if (cam && (cam.transform.position - transform.position).sqrMagnitude > DistanciaDormirCuad)
+                    return;
+            }
+
+            AplicarPose(relojGesto);
         }
 
         void OcultarAccesoriosDeOtroBarrio()

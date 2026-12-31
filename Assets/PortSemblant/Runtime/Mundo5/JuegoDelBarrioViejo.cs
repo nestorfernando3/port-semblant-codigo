@@ -307,10 +307,19 @@ namespace PortSemblant.Mundos
             return false;
         }
 
+        bool escenografiaMostrada;
+        bool ecoSiluetaConfigurado;
+        bool ultimoReducirEcoSilueta;
+        float ultimoRetrasoEcoSilueta = -1f;
+
         protected override void AlActualizar(float dt, bool bloqueado)
         {
             if (logica == null || Contexto?.Figura == null) return;
-            escenografia?.MostrarTodo();
+            if (!escenografiaMostrada)
+            {
+                escenografia?.MostrarTodo();
+                escenografiaMostrada = true;
+            }
 
             if (!bloqueado)
             {
@@ -331,6 +340,7 @@ namespace PortSemblant.Mundos
                 ActualizarAvisoContextual(posFig);
                 ActualizarAvisoSimulacro(posFig);
                 ActualizarObjetivoSiCambio();
+                escenografia?.ActualizarVisuales(logica, pulsoActualCarnaval, enCompasCarnaval, dt);
             }
             else
             {
@@ -338,9 +348,23 @@ namespace PortSemblant.Mundos
                 yaSoltoEnSostenido = false;
                 OcultarAvisoAccion();
             }
-
-            escenografia?.ActualizarVisuales(logica, pulsoActualCarnaval, enCompasCarnaval, dt);
         }
+
+        static string ClaveHuellaPatio(int v) => v switch
+        {
+            0 => "m5-patio-0", 1 => "m5-patio-1", 2 => "m5-patio-2", 3 => "m5-patio-3",
+            _ => "m5-patio-x",
+        };
+        static string ClaveHuellaCarnaval(int r) => r switch
+        {
+            0 => "m5-carnaval-0", 1 => "m5-carnaval-1", 2 => "m5-carnaval-2", 3 => "m5-carnaval-3",
+            _ => "m5-carnaval-x",
+        };
+        static string ClaveHuellaTaller(int idx) => idx switch
+        {
+            0 => "m5-taller-0", 1 => "m5-taller-1", 2 => "m5-taller-2", 3 => "m5-taller-3",
+            _ => "m5-taller-x",
+        };
 
         protected override ContextoDeAyudaDeBarrio ResolverContextoDeAyuda()
         {
@@ -350,7 +374,7 @@ namespace PortSemblant.Mundos
             {
                 return new ContextoDeAyudaDeBarrio
                 {
-                    Huella = "m5-patio-" + logica.Config.variantePatio,
+                    Huella = ClaveHuellaPatio(logica.Config.variantePatio),
                     ClaveComentario = logica.Config.claveRumorPatio,
                     ClaveIndicacion = "barrio.ahora.patio_eco",
                     DestinoTransform = logica.PlacaAMarcadaPorFigura ? escenografia.TransformPlacaB : escenografia.TransformPlacaA,
@@ -364,7 +388,7 @@ namespace PortSemblant.Mundos
             {
                 return new ContextoDeAyudaDeBarrio
                 {
-                    Huella = "m5-carnaval-" + logica.Estado.rondasCarnavalCompletadas,
+                    Huella = ClaveHuellaCarnaval(logica.Estado.rondasCarnavalCompletadas),
                     ClaveComentario = logica.Config.claveRumorCarnaval,
                     ClaveIndicacion = logica.Estado.folletoCarnavalDespejado ? "barrio.ahora.carnaval_ritmo" : "barrio.ahora.carnaval_folleto",
                     DestinoTransform = escenografia.AnclaCarnaval,
@@ -378,7 +402,7 @@ namespace PortSemblant.Mundos
             {
                 return new ContextoDeAyudaDeBarrio
                 {
-                    Huella = "m5-taller-" + logica.Config.indicePoseTaller,
+                    Huella = ClaveHuellaTaller(logica.Config.indicePoseTaller),
                     ClaveComentario = logica.Config.claveRumorTaller,
                     ClaveIndicacion = logica.Estado.poseTallerChocada ? "barrio.ahora.taller_soltar" : "barrio.ahora.taller_pose",
                     DestinoTransform = escenografia.TransformMarcoPoseTaller,
@@ -543,7 +567,14 @@ namespace PortSemblant.Mundos
 
             if (siluetaOficial && siluetaOficial.Activa)
             {
-                ConfigurarEcoSilueta();
+                float retrasoActual = logica.Config.retrasoEcoSegundos;
+                if (!ecoSiluetaConfigurado || ultimoReducirEcoSilueta != reducir || Mathf.Abs(ultimoRetrasoEcoSilueta - retrasoActual) > 0.001f)
+                {
+                    ecoSiluetaConfigurado = true;
+                    ultimoReducirEcoSilueta = reducir;
+                    ultimoRetrasoEcoSilueta = retrasoActual;
+                    ConfigurarEcoSilueta();
+                }
                 siluetaOficial.BarrioViejo.FijarPuntoCopiaAnterior(ResolverPuntoCopiaActual());
                 siluetaOficial.BarrioViejo.RegistrarEstadoJugador(posFig, Contexto.Figura.transform.forward);
                 siluetaOficial.Avanzar(dt);

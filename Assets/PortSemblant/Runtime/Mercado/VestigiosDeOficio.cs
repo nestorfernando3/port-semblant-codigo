@@ -143,10 +143,15 @@ namespace PortSemblant.Mercado
             }
         }
 
+        bool resalteTintaInicializado;
+
         /// <summary>Aplica _ResalteTinta mediante MaterialPropertyBlock (0 al terminar la pista).</summary>
         public void AplicarResalteTinta(float intensidad)
         {
             float valor = Mathf.Clamp01(intensidad);
+            if (resalteTintaInicializado && Mathf.Approximately(valor, resalteTintaActual))
+                return;
+            resalteTintaInicializado = true;
             resalteTintaActual = valor;
             if (renderers.Count == 0) return;
             if (bloquePropiedades == null) bloquePropiedades = new MaterialPropertyBlock();

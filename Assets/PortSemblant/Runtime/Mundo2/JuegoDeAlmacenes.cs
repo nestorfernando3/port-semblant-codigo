@@ -241,6 +241,14 @@ namespace PortSemblant.Mundo2
             NotificarCambioObjetivo();
         }
 
+        bool visualesPausadosEnBloqueo;
+        int ultimoActoHuella = -1;
+        int ultimoHechosHuella = -1;
+        int ultimoRastroHuella = -1;
+        string ultimoDibujoHuella;
+        string huellaAyudaCache = string.Empty;
+        string ultimaManchaSilueta;
+
         protected override void AlActualizar(float dt, bool bloqueado)
         {
             if (logica == null || Contexto == null || !Contexto.Figura) return;
@@ -251,9 +259,14 @@ namespace PortSemblant.Mundo2
                 interfaz?.Actualizar(dt, ocultarPorMenu: true, default, logica.Seguimiento);
                 OcultarAvisoAccion();
                 bifurcacion?.ActualizarEnBarrio(0f, bloqueado: true, Contexto.Figura, Contexto.Hilo, logica.Seguimiento, permitirAtraccionHilo: false);
-                visuales?.Actualizar(0f, logica, Contexto.Figura, Contexto.Hilo);
+                if (!visualesPausadosEnBloqueo)
+                {
+                    visualesPausadosEnBloqueo = true;
+                    visuales?.Actualizar(0f, logica, Contexto.Figura, Contexto.Hilo);
+                }
                 return;
             }
+            visualesPausadosEnBloqueo = false;
 
             Vector3 posFig = Contexto.Figura.transform.position;
             if (!tienePosUltimaRespuesta)
@@ -439,7 +452,20 @@ namespace PortSemblant.Mundo2
         {
             if (logica == null || logica.Terminado) return default;
 
-            string huella = $"{(int)logica.ActoActual}:{logica.Hechos}:{(logica.Seguimiento.EstaMojada ? (int)logica.Seguimiento.RastroActivo : 0)}:{logica.IdDibujoLlevado}";
+            int actoInt = (int)logica.ActoActual;
+            int hechos = logica.Hechos;
+            int rastroInt = logica.Seguimiento.EstaMojada ? (int)logica.Seguimiento.RastroActivo : 0;
+            string dibujo = logica.IdDibujoLlevado ?? string.Empty;
+            if (actoInt != ultimoActoHuella || hechos != ultimoHechosHuella ||
+                rastroInt != ultimoRastroHuella || !string.Equals(dibujo, ultimoDibujoHuella, StringComparison.Ordinal))
+            {
+                ultimoActoHuella = actoInt;
+                ultimoHechosHuella = hechos;
+                ultimoRastroHuella = rastroInt;
+                ultimoDibujoHuella = dibujo;
+                huellaAyudaCache = $"{actoInt}:{hechos}:{rastroInt}:{dibujo}";
+            }
+            string huella = huellaAyudaCache;
             string comentario = logica.ActoActual switch
             {
                 ActoAlmacenes.EnsenarPintura => "almacenes.ayuda.comentario_pintura",
@@ -653,7 +679,18 @@ namespace PortSemblant.Mundo2
             }
 
             if (logica.Seguimiento.EstaMojada)
-                siluetaEscena.Almacenes.CambiarMancha(NombreManchaSilueta(logica.Seguimiento.RastroActivo));
+            {
+                string mancha = NombreManchaSilueta(logica.Seguimiento.RastroActivo);
+                if (!string.Equals(mancha, ultimaManchaSilueta, StringComparison.Ordinal))
+                {
+                    ultimaManchaSilueta = mancha;
+                    siluetaEscena.Almacenes.CambiarMancha(mancha);
+                }
+            }
+            else
+            {
+                ultimaManchaSilueta = null;
+            }
 
             if (logica.Silueta.Estado != EstadoSiluetaAlmacenes.DistraidaRecogiendoSellos)
             {

@@ -35,7 +35,6 @@ namespace PortSemblant.Personajes
         void Awake()
         {
             comportamiento = GetComponent<ComportamientoPersonaje>();
-            OrigenEstable.Fijar(gameObject);
         }
 
         void Update()
@@ -58,9 +57,10 @@ namespace PortSemblant.Personajes
             }
 
             Vector3 meta = puntos[indice];
-            Vector3 plano = new(meta.x - transform.position.x, 0f, meta.z - transform.position.z);
-            float dist = plano.magnitude;
-            if (dist < 0.25f)
+            Vector3 pos = transform.position;
+            Vector3 plano = new(meta.x - pos.x, 0f, meta.z - pos.z);
+            float distSq = plano.sqrMagnitude;
+            if (distSq < 0.0625f)
             {
                 indice = (indice + 1) % puntos.Length;
                 // Pausas irregulares para que el mercado nunca parezca un reloj mecánico.
@@ -68,10 +68,10 @@ namespace PortSemblant.Personajes
                 return;
             }
 
-            Vector3 dir = plano / dist;
+            Vector3 dir = plano / Mathf.Sqrt(distSq);
             Quaternion destino = Quaternion.LookRotation(dir, Vector3.up);
             transform.rotation = Quaternion.RotateTowards(transform.rotation, destino, giroPorSegundo * dt);
-            transform.position += dir * (velocidad * dt);
+            transform.position = pos + dir * (velocidad * dt);
             comportamiento.IntensidadPaso = Mathf.MoveTowards(comportamiento.IntensidadPaso, 1f, dt * 3.5f);
         }
     }

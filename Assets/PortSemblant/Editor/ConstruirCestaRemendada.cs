@@ -487,23 +487,9 @@ namespace PortSemblant.Edicion
                 if (!imp)
                     throw new InvalidOperationException("Falta el sonido de la cesta: " + ruta);
 
-                var ajustes = imp.defaultSampleSettings;
-                bool cambia = !imp.forceToMono
-                    || imp.loadInBackground
-                    || ajustes.loadType != AudioClipLoadType.DecompressOnLoad
-                    || ajustes.compressionFormat != AudioCompressionFormat.PCM
-                    || ajustes.sampleRateSetting != AudioSampleRateSetting.PreserveSampleRate
-                    || !ajustes.preloadAudioData;
-
-                if (cambia)
+                if (ImportadorDePeso43.TryObtenerPerfilAudio(ruta, out var perfil)
+                    && ImportadorDePeso43.AplicarPerfilAudio(imp, perfil))
                 {
-                    imp.forceToMono = true;
-                    imp.loadInBackground = false;
-                    ajustes.loadType = AudioClipLoadType.DecompressOnLoad;
-                    ajustes.compressionFormat = AudioCompressionFormat.PCM;
-                    ajustes.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
-                    ajustes.preloadAudioData = true;
-                    imp.defaultSampleSettings = ajustes;
                     imp.SaveAndReimport();
                 }
 

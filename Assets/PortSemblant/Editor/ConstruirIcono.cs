@@ -15,7 +15,7 @@ namespace PortSemblant.Edicion
     {
         public const string RutaIcono = "Assets/PortSemblant/Texturas/IconoPortSemblant.png";
         public const int Tamano = 1024;
-        public const string VersionAplicacion = "1.0.0";
+        public const string VersionAplicacion = "1.1.0";
         public const string NombreAplicacion = "Port-Semblant";
 
         // Geometría normalizada [0, 1] del círculo abierto de la cabeza (expuesta para verificación en pruebas).

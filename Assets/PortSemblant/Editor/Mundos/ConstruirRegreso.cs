@@ -88,25 +88,32 @@ namespace PortSemblant.Edicion.Mundos
             Material piedra = FabricaDeModelos.MaterialModelo("Modelo_Piedra") ?? m.Oscuro;
 
             // Marea alta previa al amanecer (superficie en y = -0,78, igual que Muelle.unity).
-            MaterialesBase.Caja("Mar", raiz, 0f, ConstruirMuelle.AlturaAguaPreAmanecer - 0.5f, -60f, 460f, 1f, 460f, m.Mar);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Mar", raiz, 0f, ConstruirMuelle.AlturaAguaPreAmanecer - 0.5f, -60f, 460f, 1f, 460f, m.Mar));
             // Explanada ampliada hacia el norte (z = -26..+44) en suelo claro de grisalla para no oscurecer la calle.
-            MaterialesBase.Caja("Explanada", raiz, 0f, -1.5f, 9f, 64f, 3f, 70f, sueloClaro);
-            MaterialesBase.Caja("Terreno", raiz, 0f, -1.6f, 162f, 420f, 3f, 212f, sueloClaro);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Explanada", raiz, 0f, -1.5f, 9f, 64f, 3f, 70f, sueloClaro));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("Terreno", raiz, 0f, -1.6f, 162f, 420f, 3f, 212f, sueloClaro, colision: false));
 
             // Paseo adoquinado luminoso, aceras laterales y traviesas que guian la mirada hacia el embarcadero.
             // Los bordillos dejan pasos francos a ras de suelo frente a cada tramo (1 a 4) para que ni el mural
             // pintado del suelo en Ciudad Alta ni los compradores del Mercado tropiecen con un resalte.
             Transform camino = MaterialesBase.Contenedor("CaminoAlEmbarcadero", raiz);
-            MaterialesBase.Caja("CalzadaCentral", camino, 0f, -0.02f, 8.5f, 6.4f, 0.06f, 67f, losaClara, false);
-            MaterialesBase.Caja("AceraOeste", camino, -11.5f, -0.015f, 8.5f, 9.5f, 0.05f, 67f, sueloClaro, false);
-            MaterialesBase.Caja("AceraEste", camino, 11.5f, -0.015f, 8.5f, 9.5f, 0.05f, 67f, sueloClaro, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("CalzadaCentral", camino, 0f, -0.02f, 8.5f, 6.4f, 0.06f, 67f, losaClara, false));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("AceraOeste", camino, -11.5f, -0.015f, 8.5f, 9.5f, 0.05f, 67f, sueloClaro, false));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("AceraEste", camino, 11.5f, -0.015f, 8.5f, 9.5f, 0.05f, 67f, sueloClaro, false));
             AgregarBordilloConPasos(camino, "BordilloOeste", -3.35f, piedra, new[] { (-25.0f, -9.2f), (-2.6f, 18.6f), (25.6f, 42.0f) });
             AgregarBordilloConPasos(camino, "BordilloEste", 3.35f, piedra, new[] { (-25.0f, -23.2f), (-16.6f, 4.8f), (11.4f, 42.0f) });
+            Transform traviesas = MaterialesBase.Contenedor("Traviesas", camino);
             for (int i = 0; i < 11; i++)
             {
                 float zTab = -22.5f + i * 6.0f;
-                MaterialesBase.Caja("Traviesa_" + i, camino, 0f, 0.012f, zTab, 5.8f, 0.014f, 0.20f, madera, false);
+                MaterialesBase.Caja("Traviesa_" + i, traviesas, 0f, 0.012f, zTab, 5.8f, 0.014f, 0.20f, madera, false)
+                    .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Regreso", "TraviesasRegreso", traviesas,
+                traviesas.GetComponentsInChildren<MeshFilter>(false),
+                mf => mf.transform.position.z >= 10f ? "Norte" : "Sur",
+                contenedorLotes: traviesas, limpiarSobrantes: true);
 
             // Embarcadero de madera en 9 modulos (z = -61..-25), cara superior exacta en y = 0.
             Transform embarcadero = MaterialesBase.Contenedor("Embarcadero", raiz);
@@ -114,8 +121,8 @@ namespace PortSemblant.Edicion.Mundos
             {
                 float z = -59f + i * 4f;
                 FabricaDeModelos.TablonesEmbarcadero(embarcadero, new Vector3(0f, -0.6f, z), $"Embarcadero_Tablones_{i}");
-                FabricaDeModelos.Pilote(embarcadero, new Vector3(-2.42f, -2.62f, z), i * 47f);
-                FabricaDeModelos.Pilote(embarcadero, new Vector3(2.42f, -2.62f, z), -i * 53f + 30f);
+                FabricaDeModelos.Pilote(embarcadero, new Vector3(-2.42f, -2.62f, z), i * 47f, conColision: false);
+                FabricaDeModelos.Pilote(embarcadero, new Vector3(2.42f, -2.62f, z), -i * 53f + 30f, conColision: false);
             }
 
             // Limites invisibles del recorrido (en CapaIgnorarRayos para no estorbar la camara).
@@ -143,8 +150,8 @@ namespace PortSemblant.Edicion.Mundos
 
             // Barcos apartados del horizonte oeste del acto final para dejar limpio el mar ante la figura que llega.
             Transform flota = MaterialesBase.Contenedor("Barcos", raiz);
-            FabricaDeModelos.Barco(flota, new Vector3(-44f, -1.6f, -14f), 14f);
-            FabricaDeModelos.Barco(flota, new Vector3(44f, -1.6f, -68f), -162f);
+            FabricaDeModelos.Barco(flota, new Vector3(-44f, -1.6f, -14f), 14f, proyectarSombra: false);
+            FabricaDeModelos.Barco(flota, new Vector3(44f, -1.6f, -68f), -162f, proyectarSombra: false);
 
             // Cinco almacenes portuarios por lado flanqueando toda la calle (z = -18..+28).
             Transform almacenes = MaterialesBase.Contenedor("Almacenes", raiz);
@@ -190,6 +197,11 @@ namespace PortSemblant.Edicion.Mundos
             AgregarCableCalle(cables, 14.5f, 6.8f, hierro);
             AgregarCableCalle(cables, 0.8f, 7.0f, hierro);
             AgregarCableCalle(cables, -13.0f, 6.7f, hierro);
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Regreso", "CablesRegreso", cables,
+                cables.GetComponentsInChildren<MeshFilter>(false),
+                mf => mf.transform.position.z >= 10f ? "Norte" : "Sur",
+                contenedorLotes: cables, limpiarSobrantes: true);
 
             // ---- 2. HUELLAS DE AGUA (charcos pintados de madrugada que devuelven cielo palido entre tramos) ----
             Transform charcos = MaterialesBase.Contenedor("CharcosDeMadrugada", entorno);
@@ -449,7 +461,8 @@ namespace PortSemblant.Edicion.Mundos
                 float z1 = segmentos[i].zMax;
                 float largo = z1 - z0;
                 if (largo <= 0.1f) continue;
-                MaterialesBase.Caja($"{prefijo}_{i}", padre, x, 0.04f, (z0 + z1) * 0.5f, 0.28f, 0.12f, largo, piedra, false);
+                MaterialesBase.Caja($"{prefijo}_{i}", padre, x, 0.04f, (z0 + z1) * 0.5f, 0.28f, 0.12f, largo, piedra, false)
+                    .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
         }
 
@@ -572,10 +585,7 @@ namespace PortSemblant.Edicion.Mundos
             foreach (Collider col in go.GetComponentsInChildren<Collider>(true))
                 Object.DestroyImmediate(col);
             foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            {
-                smr.updateWhenOffscreen = true;
-                smr.forceMatrixRecalculationPerRender = true;
-            }
+                OptimizadorEscenas46.OptimizarSkinnedPersonaje(smr);
 
             go.SetActive(false);
             return go.transform;
@@ -614,7 +624,7 @@ namespace PortSemblant.Edicion.Mundos
             Material piedra = FabricaDeModelos.MaterialModelo("Modelo_Piedra") ?? m.Oscuro;
             Transform soporte = MaterialesBase.Contenedor("Plataforma_" + idMundo, raiz);
             soporte.SetPositionAndRotation(posicion, Quaternion.Euler(0f, giroY, 0f));
-            MaterialesBase.Caja("BasePantalan", soporte, 0f, -0.55f, -1.8f, 9.6f, 1.1f, 8.8f, piedra, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("BasePantalan", soporte, 0f, -0.55f, -1.8f, 9.6f, 1.1f, 8.8f, piedra, false));
             foreach (float px in new[] { -4.2f, 0f, 4.2f })
                 foreach (float pz in new[] { -5.4f, -1.8f, 1.8f })
                     FabricaDeModelos.Pilote(soporte, new Vector3(px, -2.55f, pz), (px + pz) * 11f, conColision: false);

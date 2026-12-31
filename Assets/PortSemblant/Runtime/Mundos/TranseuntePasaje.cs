@@ -66,6 +66,8 @@ namespace PortSemblant.Mundos
             tiempoEscenaError = duracion;
         }
 
+        bool poseCongeladaAplicada;
+
         public void Actualizar(MarcoCaminablePasaje marco, float dt, out bool cambioEstadoCongelado)
         {
             cambioEstadoCongelado = false;
@@ -78,12 +80,15 @@ namespace PortSemblant.Mundos
             {
                 congeladoEnMarco = dentro;
                 cambioEstadoCongelado = true;
+                poseCongeladaAplicada = false;
             }
 
-            if (marcoPostalCongelado) marcoPostalCongelado.gameObject.SetActive(congeladoEnMarco);
+            if (marcoPostalCongelado && marcoPostalCongelado.gameObject.activeSelf != congeladoEnMarco)
+                marcoPostalCongelado.gameObject.SetActive(congeladoEnMarco);
 
             if (tiempoEscenaError > 0f)
             {
+                poseCongeladaAplicada = false;
                 tiempoEscenaError = Mathf.Max(0f, tiempoEscenaError - dt);
                 Vector3 dirCartel = objetivoError - transform.position;
                 dirCartel.y = 0f;
@@ -94,18 +99,25 @@ namespace PortSemblant.Mundos
                 if (destelloPapel)
                 {
                     bool mostrarFlash = tiempoEscenaError > 1.35f && tiempoEscenaError < 1.95f;
-                    destelloPapel.gameObject.SetActive(mostrarFlash);
+                    if (destelloPapel.gameObject.activeSelf != mostrarFlash)
+                        destelloPapel.gameObject.SetActive(mostrarFlash);
                 }
                 return;
             }
 
-            if (destelloPapel) destelloPapel.gameObject.SetActive(false);
+            if (destelloPapel && destelloPapel.gameObject.activeSelf)
+                destelloPapel.gameObject.SetActive(false);
 
             if (congeladoEnMarco)
             {
-                AplicarPoseCongeladaPostal();
+                if (!poseCongeladaAplicada)
+                {
+                    AplicarPoseCongeladaPostal();
+                    poseCongeladaAplicada = true;
+                }
                 return;
             }
+            poseCongeladaAplicada = false;
 
             if (tiempoPausaFoto > 0f)
             {

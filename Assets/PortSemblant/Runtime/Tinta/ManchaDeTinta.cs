@@ -40,8 +40,12 @@ namespace PortSemblant
         HiloDeTinta hilo;
         PasosFigura pasos;
         CamaraCompuesta camaraCompuesta;
+        Camera camCache;
         GestorDeMundo gestor;
         MenuDePartida menuConectado;
+        float proxBusquedaGestor;
+        float proxBusquedaCamara;
+        bool hayCercaniaVetaActiva;
 
         VisualManchaDeTinta visualMancha;
         AvisoCaminoDeTinta avisoCamino;
@@ -155,9 +159,22 @@ namespace PortSemblant
 
         void IntentarConectarGestor()
         {
-            if (!gestor) gestor = FindAnyObjectByType<GestorDeMundo>();
+            if (!gestor)
+            {
+                gestor = GestorDeMundo.Instancia;
+                if (!gestor && (!Application.isPlaying || Time.unscaledTime >= proxBusquedaGestor))
+                {
+                    proxBusquedaGestor = Time.unscaledTime + 0.5f;
+                    gestor = FindAnyObjectByType<GestorDeMundo>();
+                }
+            }
             if (gestor)
             {
+                if (!camaraCompuesta && gestor.Camara)
+                {
+                    camaraCompuesta = gestor.Camara;
+                    camCache = camaraCompuesta.GetComponent<Camera>();
+                }
                 gestor.AlCambiarDeMundo -= AlCambiarDeMundo;
                 gestor.AlRestaurarEstado -= AlRestaurarEstado;
                 gestor.AlCambiarDeMundo += AlCambiarDeMundo;
@@ -170,6 +187,35 @@ namespace PortSemblant
                     menuConectado.AlCambiarPantalla += AlCambiarPantallaMenu;
                 }
             }
+        }
+
+        void AsegurarCamaraCompuesta()
+        {
+            if (camaraCompuesta) return;
+            if (gestor && gestor.Camara)
+            {
+                camaraCompuesta = gestor.Camara;
+                camCache = camaraCompuesta.GetComponent<Camera>();
+                return;
+            }
+            if (!Application.isPlaying || Time.unscaledTime >= proxBusquedaCamara)
+            {
+                proxBusquedaCamara = Time.unscaledTime + 0.5f;
+                camaraCompuesta = FindAnyObjectByType<CamaraCompuesta>();
+                if (camaraCompuesta) camCache = camaraCompuesta.GetComponent<Camera>();
+            }
+        }
+
+        Camera ObtenerCamara()
+        {
+            AsegurarCamaraCompuesta();
+            if (camaraCompuesta)
+            {
+                if (!camCache || camCache.transform != camaraCompuesta.transform)
+                    camCache = camaraCompuesta.GetComponent<Camera>();
+                return camCache;
+            }
+            return Camera.main;
         }
 
         void DesconectarGestor()
@@ -214,7 +260,7 @@ namespace PortSemblant
         public bool ProcesarPaso(Vector2 entradaMovimiento, float dt, bool bloqueado, bool entradaIgnorada)
         {
             if (!gestor || (gestor.Menu && !menuConectado)) IntentarConectarGestor();
-            if (!camaraCompuesta) camaraCompuesta = FindAnyObjectByType<CamaraCompuesta>();
+            AsegurarCamaraCompuesta();
             if (!hilo) hilo = GetComponentInChildren<HiloDeTinta>(true);
 
             // Al bloquearse (pausa, encuadre, transición de mundo, viñetas), nunca queda atrapada en pared.
@@ -236,7 +282,7 @@ namespace PortSemblant
         public bool Avanzar(Vector2 entradaMovimiento, bool botonMantenido, bool botonPulsado, float dt)
         {
             dt = Mathf.Clamp(dt, 0.0001f, 0.1f);
-            if (!camaraCompuesta) camaraCompuesta = FindAnyObjectByType<CamaraCompuesta>();
+            AsegurarCamaraCompuesta();
 
             if (estado == EstadoMancha.Normal)
             {
@@ -482,7 +528,7 @@ namespace PortSemblant
                 return;
             }
 
-            caminoActivo.Evaluar(distanciaEnCamino, out _, out Vector3 nPared, out Vector3 tPared);
+            caminoActivo.Evaluar(distanciaEnCamino, out Vector3 posActual, out Vector3 nPared, out Vector3 tPared);
             ultimaNormalPared = nPared;
             ultimaTangenteCamino = tPared;
 
@@ -507,14 +553,18 @@ namespace PortSemblant
             if (Mathf.Abs(velocidadActual) > 0.12f)
                 ultimoSentido = Mathf.Sign(velocidadActual);
 
+            float distPrevia = distanciaEnCamino;
             distanciaEnCamino = Mathf.Clamp(distanciaEnCamino + velocidadActual * dt, 0f, caminoActivo.LongitudTotal);
 
             float distDesdeInicio = inicioArriba ? (caminoActivo.LongitudTotal - distanciaEnCamino) : distanciaEnCamino;
             if (distDesdeInicio >= 0.28f) salioDeExtremoInicial = true;
 
-            caminoActivo.Evaluar(distanciaEnCamino, out Vector3 posActual, out nPared, out tPared);
-            ultimaNormalPared = nPared;
-            ultimaTangenteCamino = tPared;
+            if (Mathf.Abs(distanciaEnCamino - distPrevia) > 1e-6f)
+            {
+                caminoActivo.Evaluar(distanciaEnCamino, out posActual, out nPared, out tPared);
+                ultimaNormalPared = nPared;
+                ultimaTangenteCamino = tPared;
+            }
             transform.position = posActual;
 
             float rapidezNorm = Mathf.Clamp01(Mathf.Abs(velocidadActual) / VelocidadMancha);
@@ -610,7 +660,6 @@ namespace PortSemblant
             float presenciaRestante = Mathf.Clamp01(1f - t * 1.45f);
             if (presenciaRestante > 0.01f)
             {
-                caminoActivo.Evaluar(sExtremo, out _, out _, out _);
                 ActualizarVisualManchaEnCamino(presenciaRestante, 0f, 0f, distanciaForzada: sExtremo);
             }
             else
@@ -637,7 +686,7 @@ namespace PortSemblant
             if (entrada.sqrMagnitude < 0.04f) return 0f;
             entrada = Vector2.ClampMagnitude(entrada, 1f);
 
-            Camera cam = camaraCompuesta ? camaraCompuesta.GetComponent<Camera>() : Camera.main;
+            Camera cam = ObtenerCamara();
             Vector3 camDer = cam ? cam.transform.right : Vector3.right;
             camDer.y = 0f;
             if (camDer.sqrMagnitude < 0.001f) camDer = Vector3.right; else camDer.Normalize();
@@ -726,7 +775,7 @@ namespace PortSemblant
 
         void ActualizarCamaraMancha(bool activa, Vector3 normalPared, Vector3 direccionAvance)
         {
-            if (!camaraCompuesta) camaraCompuesta = FindAnyObjectByType<CamaraCompuesta>();
+            AsegurarCamaraCompuesta();
             if (camaraCompuesta) camaraCompuesta.FijarSeguimientoMancha(activa, normalPared, direccionAvance);
         }
 
@@ -736,6 +785,7 @@ namespace PortSemblant
             bool mejorArriba = false;
             float menorDist = float.PositiveInfinity;
             Vector3 pos = transform.position;
+            bool algunaCerca = false;
 
             IReadOnlyList<CaminoDeTinta> lista = CaminoDeTinta.Activos;
             for (int i = 0; i < lista.Count; i++)
@@ -744,6 +794,7 @@ namespace PortSemblant
                 if (!c || !c.EsValido) continue;
                 bool cerca = c.EstaAlAlcance(pos, RadioDeteccionExtremo, ToleranciaVerticalExtremo, out bool arriba, out float d);
                 float brillo = cerca ? Mathf.Clamp01(1f - d / RadioDeteccionExtremo) : 0f;
+                if (brillo > 0.005f) algunaCerca = true;
                 c.FijarCercania(brillo);
                 if (cerca && d < menorDist)
                 {
@@ -753,18 +804,26 @@ namespace PortSemblant
                 }
             }
 
+            hayCercaniaVetaActiva = algunaCerca;
             caminoCercano = mejor;
             cercanoDesdeArriba = mejorArriba;
 
-            Camera cam = camaraCompuesta ? camaraCompuesta.GetComponent<Camera>() : Camera.main;
-            if (caminoCercano && cam && isActiveAndEnabled)
-                avisoCamino?.MostrarEn(caminoCercano.PosicionAviso(cercanoDesdeArriba), cam);
+            if (caminoCercano && isActiveAndEnabled)
+            {
+                Camera cam = ObtenerCamara();
+                if (cam) avisoCamino?.MostrarEn(caminoCercano.PosicionAviso(cercanoDesdeArriba), cam);
+                else avisoCamino?.Ocultar();
+            }
             else
+            {
                 avisoCamino?.Ocultar();
+            }
         }
 
         void LimpiarCercaniaVetas()
         {
+            if (!hayCercaniaVetaActiva) return;
+            hayCercaniaVetaActiva = false;
             IReadOnlyList<CaminoDeTinta> lista = CaminoDeTinta.Activos;
             for (int i = 0; i < lista.Count; i++)
                 if (lista[i]) lista[i].FijarCercania(0f);

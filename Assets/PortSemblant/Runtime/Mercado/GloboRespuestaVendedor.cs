@@ -180,6 +180,7 @@ namespace PortSemblant.Mercado
             puntoOficioActual = puntoOficio;
             radioOficioActual = Mathf.Clamp(radioOficio, 0.30f, 1.30f);
             activo = true;
+            enabled = true;
             medidaValida = false;
 
             ActualizarTextoYTamano(ObtenerTamanoLienzo().x);
@@ -189,6 +190,7 @@ namespace PortSemblant.Mercado
         public void Ocultar()
         {
             activo = false;
+            enabled = false;
             claveActual = string.Empty;
             vendedorActual = null;
             anclaCabeza = null;
@@ -232,7 +234,12 @@ namespace PortSemblant.Mercado
 
         void LateUpdate()
         {
-            if (activo) Posicionar();
+            if (!activo)
+            {
+                enabled = false;
+                return;
+            }
+            Posicionar();
         }
 
         public bool IntentarObtenerRectEnLienzo(out Rect rect)

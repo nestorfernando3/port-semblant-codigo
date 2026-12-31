@@ -29,6 +29,11 @@ namespace PortSemblant.Juego
         Shader shaderForma;
         Transform contenedor;
         SignoEnEscena signoMostrado;
+        bool estadoAplicado;
+        string ultimoFoco;
+        string ultimaPropuesta;
+        bool ultimaFirmezaDebil;
+        float ultimoPulso = -1f;
 
         public IReadOnlyList<OpcionEnLetrero> Opciones => opciones;
         public bool Visible => contenedor && contenedor.gameObject.activeSelf && opciones.Count > 0;
@@ -98,6 +103,20 @@ namespace PortSemblant.Juego
 
         public void ActualizarEstado(string formaEnfocada, string formaPropuesta, bool firmezaDebil, float pulso = 0f)
         {
+            if (estadoAplicado
+                && string.Equals(formaEnfocada, ultimoFoco, System.StringComparison.Ordinal)
+                && string.Equals(formaPropuesta, ultimaPropuesta, System.StringComparison.Ordinal)
+                && firmezaDebil == ultimaFirmezaDebil
+                && Mathf.Abs(pulso - ultimoPulso) < 1e-4f)
+            {
+                return;
+            }
+            estadoAplicado = true;
+            ultimoFoco = formaEnfocada;
+            ultimaPropuesta = formaPropuesta;
+            ultimaFirmezaDebil = firmezaDebil;
+            ultimoPulso = pulso;
+
             for (int i = 0; i < opciones.Count; i++)
             {
                 OpcionEnLetrero op = opciones[i];
@@ -132,6 +151,7 @@ namespace PortSemblant.Juego
             if (contenedor) Destroy(contenedor.gameObject);
             contenedor = null;
             signoMostrado = null;
+            estadoAplicado = false;
         }
 
         void OnDestroy() => Ocultar();

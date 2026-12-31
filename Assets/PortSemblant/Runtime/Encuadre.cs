@@ -18,9 +18,18 @@ namespace PortSemblant
         [SerializeField] Vector2 margenGiro = new(16f, 9f);
 
         static readonly List<Encuadre> activos = new();
+        static int versionActivos;
         BoxCollider volumen;
 
         public static IReadOnlyList<Encuadre> Activos => activos;
+        public static int VersionActivos => versionActivos;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ReiniciarEstaticos()
+        {
+            activos.Clear();
+            versionActivos = 0;
+        }
 
         public BoxCollider Volumen => volumen ? volumen : volumen = GetComponent<BoxCollider>();
         public int Orden => orden;
@@ -50,7 +59,8 @@ namespace PortSemblant
                     if (activos[i]) destino.Add(activos[i]);
                 return;
             }
-            destino.AddRange(FindObjectsByType<Encuadre>(FindObjectsSortMode.None));
+            if (!Application.isPlaying)
+                destino.AddRange(FindObjectsByType<Encuadre>(FindObjectsSortMode.None));
         }
 
         public void Preparar(
@@ -95,10 +105,17 @@ namespace PortSemblant
         void OnEnable()
         {
             Volumen.isTrigger = true;
-            if (!activos.Contains(this)) activos.Add(this);
+            if (!activos.Contains(this))
+            {
+                activos.Add(this);
+                versionActivos++;
+            }
         }
 
-        void OnDisable() => activos.Remove(this);
+        void OnDisable()
+        {
+            if (activos.Remove(this)) versionActivos++;
+        }
 
         void OnDrawGizmosSelected()
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PortSemblant.Marco;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -101,6 +102,14 @@ namespace PortSemblant.Juego
         float enfriamientoNavegacion;
         MoveDirection? direccionPendiente;
         int fotogramaCambioPantalla = -1;
+
+        UnityEngine.UI.Selectable[] navTitulo;
+        UnityEngine.UI.Selectable[] navConfirmar;
+        UnityEngine.UI.Selectable[] navPausa;
+        readonly List<FocoDeTinta> focosBuffer = new(32);
+        GameObject ultimoSelFocoCache;
+        UnityEngine.UI.Selectable ultimoControlFocoCache;
+        bool ultimoSelHijoDeLienzo;
 
         public event Action<PantallaMenu> AlCambiarPantalla;
         public event Action AlSolicitarSalir;
@@ -398,18 +407,9 @@ namespace PortSemblant.Juego
             lblPausaTitulo.text = TextosDelJuego.Obtener("pausa.volver_titulo");
             lblPausaSalir.text = TextosDelJuego.Obtener("titulo.salir");
 
-            EstiloPapelTinta.CablearNavegacionVertical(new UnityEngine.UI.Selectable[]
-            {
-                btnTituloContinuar, btnTituloNuevo, btnTituloMundos, btnTituloAyuda, btnTituloOpciones, btnTituloCreditos, btnTituloSalir,
-            });
-            EstiloPapelTinta.CablearNavegacionVertical(new UnityEngine.UI.Selectable[]
-            {
-                btnConfirmarNo, btnConfirmarSi,
-            });
-            EstiloPapelTinta.CablearNavegacionVertical(new UnityEngine.UI.Selectable[]
-            {
-                btnPausaReanudar, btnPausaMundos, btnPausaOpciones, btnPausaAyuda, btnPausaSueloFirme, btnPausaTitulo, btnPausaSalir,
-            });
+            EstiloPapelTinta.CablearNavegacionVertical(navTitulo);
+            EstiloPapelTinta.CablearNavegacionVertical(navConfirmar);
+            EstiloPapelTinta.CablearNavegacionVertical(navPausa);
 
             if (pantallaActual == PantallaMenu.Opciones) pantallaOpciones?.Refrescar();
             if (pantallaActual == PantallaMenu.Mundos) pantallaMundos?.Refrescar(origenSubmenu == PantallaMenu.Titulo);
@@ -587,6 +587,9 @@ namespace PortSemblant.Juego
             fotogramaCambioPantalla = Time.frameCount;
             direccionPendiente = null;
             enfriamientoNavegacion = 0f;
+            ultimoSelFocoCache = null;
+            ultimoControlFocoCache = null;
+            ultimoSelHijoDeLienzo = false;
             navegacionNeutral = accionNavegar == null || accionNavegar.ReadValue<Vector2>().sqrMagnitude <= 0.25f;
 
             bool mostrarLienzo = nueva != PantallaMenu.Ninguna;
@@ -657,8 +660,13 @@ namespace PortSemblant.Juego
             EventSystem es = EventSystem.current;
             if (!es) return;
             GameObject sel = es.currentSelectedGameObject;
-            var control = sel ? sel.GetComponent<UnityEngine.UI.Selectable>() : null;
-            if (!sel || !sel.activeInHierarchy || !control || !control.IsInteractable() || !sel.transform.IsChildOf(lienzo.transform))
+            if (sel != ultimoSelFocoCache)
+            {
+                ultimoSelFocoCache = sel;
+                ultimoControlFocoCache = sel ? sel.GetComponent<UnityEngine.UI.Selectable>() : null;
+                ultimoSelHijoDeLienzo = sel && lienzo && sel.transform.IsChildOf(lienzo.transform);
+            }
+            if (!sel || !sel.activeInHierarchy || !ultimoControlFocoCache || !ultimoControlFocoCache.IsInteractable() || !ultimoSelHijoDeLienzo)
             {
                 SeleccionarControlPorDefecto(pantallaActual);
                 RefrescarFocos();
@@ -668,8 +676,10 @@ namespace PortSemblant.Juego
         void RefrescarFocos()
         {
             if (!lienzo) return;
-            foreach (FocoDeTinta f in lienzo.GetComponentsInChildren<FocoDeTinta>(true))
-                f.RefrescarDesdeSeleccion();
+            focosBuffer.Clear();
+            lienzo.GetComponentsInChildren(true, focosBuffer);
+            for (int i = 0; i < focosBuffer.Count; i++)
+                focosBuffer[i].RefrescarDesdeSeleccion();
         }
 
         void PulsarEmpezarDeNuevo()
@@ -860,6 +870,19 @@ namespace PortSemblant.Juego
             ConstruirPanelTitulo(goCanvas.transform);
             ConstruirPanelConfirmar(goCanvas.transform);
             ConstruirPanelPausa(goCanvas.transform);
+
+            navTitulo = new UnityEngine.UI.Selectable[]
+            {
+                btnTituloContinuar, btnTituloNuevo, btnTituloMundos, btnTituloAyuda, btnTituloOpciones, btnTituloCreditos, btnTituloSalir,
+            };
+            navConfirmar = new UnityEngine.UI.Selectable[]
+            {
+                btnConfirmarNo, btnConfirmarSi,
+            };
+            navPausa = new UnityEngine.UI.Selectable[]
+            {
+                btnPausaReanudar, btnPausaMundos, btnPausaOpciones, btnPausaAyuda, btnPausaSueloFirme, btnPausaTitulo, btnPausaSalir,
+            };
 
             pantallaOpciones = new PantallaOpciones(goCanvas.transform, Retroceder);
             pantallaMundos = new PantallaMundos(goCanvas.transform, gestor, idMundo =>

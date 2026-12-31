@@ -34,6 +34,13 @@ namespace PortSemblant.Juego
         ZonaDeColor zonaRuntime;
         float tiempoDestaque;
         bool visible;
+        bool bloqueAplicado;
+        int ultimoEstado = -1;
+        float ultimaOpacidad = -1f;
+        float ultimoPulso = -1f;
+        float ultimaEscala = -1f;
+        Vector3 ultimaPosMarca;
+        bool tienePosMarca;
         bool tieneCacheAncla;
         Vector3 cachePosTransform;
         Quaternion cacheRotTransform;
@@ -234,34 +241,65 @@ namespace PortSemblant.Juego
             return copia;
         }
 
+        void Awake()
+        {
+            if (!visible && tiempoDestaque <= 0f) enabled = false;
+        }
+
         public void FijarEstado(bool mostrar, int estado = 0, float opacidad = 0.90f)
         {
             visible = mostrar;
             if (!mostrar)
             {
-                if (marca) marca.gameObject.SetActive(false);
+                if (marca && marca.gameObject.activeSelf) marca.gameObject.SetActive(false);
+                if (tiempoDestaque <= 0f && enabled) enabled = false;
                 return;
             }
 
+            if (!enabled) enabled = true;
             AsegurarMarca();
-            marca.gameObject.SetActive(true);
-            marca.position = PosicionAnclaMundo;
+            if (!marca.gameObject.activeSelf) marca.gameObject.SetActive(true);
+            Vector3 nuevaPos = PosicionAnclaMundo;
+            if (!tienePosMarca || (nuevaPos - ultimaPosMarca).sqrMagnitude > 1e-8f)
+            {
+                marca.position = nuevaPos;
+                ultimaPosMarca = nuevaPos;
+                tienePosMarca = true;
+            }
 
             // Gota pequeña en reposo; solo crece al señalarla o destacar una diferencia.
             float baseEsc = Mathf.Min(escalaMarca, 0.20f);
             float factor = estado == 1 ? 1.65f : 1.0f;
             if (tiempoDestaque > 0f) factor *= 1.35f;
-            marca.localScale = Vector3.one * (baseEsc * factor);
+            float escFinal = baseEsc * factor;
+            if (Mathf.Abs(escFinal - ultimaEscala) > 1e-5f)
+            {
+                marca.localScale = Vector3.one * escFinal;
+                ultimaEscala = escFinal;
+            }
 
-            bloque ??= new MaterialPropertyBlock();
-            rendererMarca.GetPropertyBlock(bloque);
-            bloque.SetFloat(IdEstado, estado);
-            bloque.SetFloat(IdOpacidad, opacidad);
-            bloque.SetFloat(IdPulso, tiempoDestaque > 0f && !Marco.OpcionesDelJuego.ReducirMovimiento ? 1f : 0f);
-            rendererMarca.SetPropertyBlock(bloque);
+            float pulso = tiempoDestaque > 0f && !Marco.OpcionesDelJuego.ReducirMovimiento ? 1f : 0f;
+            if (!bloqueAplicado || estado != ultimoEstado
+                || Mathf.Abs(opacidad - ultimaOpacidad) > 1e-4f
+                || Mathf.Abs(pulso - ultimoPulso) > 1e-4f)
+            {
+                bloque ??= new MaterialPropertyBlock();
+                bloque.SetFloat(IdEstado, estado);
+                bloque.SetFloat(IdOpacidad, opacidad);
+                bloque.SetFloat(IdPulso, pulso);
+                rendererMarca.SetPropertyBlock(bloque);
+                bloqueAplicado = true;
+                ultimoEstado = estado;
+                ultimaOpacidad = opacidad;
+                ultimoPulso = pulso;
+            }
         }
 
-        public void DestacarDiferencia(float duracion = 2.4f) => tiempoDestaque = Mathf.Max(tiempoDestaque, duracion);
+        public void DestacarDiferencia(float duracion = 2.4f)
+        {
+            tiempoDestaque = Mathf.Max(tiempoDestaque, duracion);
+            if (tiempoDestaque > 0f && !enabled) enabled = true;
+        }
 
         void Update()
         {
@@ -274,16 +312,33 @@ namespace PortSemblant.Juego
                     float factorDestaque = Marco.OpcionesDelJuego.ReducirMovimiento
                         ? 1.35f
                         : 1.25f + Mathf.Sin(Time.time * 8f) * 0.18f;
-                    marca.localScale = Vector3.one * (baseEsc * factorDestaque);
+                    float escFinal = baseEsc * factorDestaque;
+                    if (Mathf.Abs(escFinal - ultimaEscala) > 1e-5f)
+                    {
+                        marca.localScale = Vector3.one * escFinal;
+                        ultimaEscala = escFinal;
+                    }
                 }
             }
             if (visible && marca)
-                marca.position = PosicionAnclaMundo;
+            {
+                Vector3 nuevaPos = PosicionAnclaMundo;
+                if (!tienePosMarca || (nuevaPos - ultimaPosMarca).sqrMagnitude > 1e-8f)
+                {
+                    marca.position = nuevaPos;
+                    ultimaPosMarca = nuevaPos;
+                    tienePosMarca = true;
+                }
+            }
+            else if (!visible && tiempoDestaque <= 0f)
+            {
+                enabled = false;
+            }
         }
 
         void OnDisable()
         {
-            if (marca) marca.gameObject.SetActive(false);
+            if (marca && marca.gameObject.activeSelf) marca.gameObject.SetActive(false);
         }
 
         void OnDestroy()

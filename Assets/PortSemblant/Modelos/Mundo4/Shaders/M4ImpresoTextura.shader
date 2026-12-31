@@ -151,7 +151,7 @@ Shader "PortSemblant/Mundo4/ImpresoTextura"
 
             float tintaC = saturate(cRojo * 1.45 + cMagenta * 0.95 + smoothstep(0.66, 0.26, lumaClara) * (1.0 - cFrio) * 0.14);
             float tintaM = saturate(cAmarillo * 1.35 + cRojo * 0.30 + smoothstep(0.92, 0.34, lumaClara) * (1.0 - smoothstep(0.20, 0.04, lumaClara)) * 0.62);
-            float tintaK = saturate(pow(1.0 - smoothstep(0.06, 0.88, lumaClara), 1.15));
+            float tintaK = saturate(pow(max(1.0 - smoothstep(0.06, 0.88, lumaClara), 0.0), 1.15));
             // Deja respirar el carmín y la mostaza donde el rojo/amarillo son vivos; acentúa el negro en fríos oscuros.
             tintaK *= (1.0 - saturate(cRojo * 0.58 + cAmarillo * 0.22));
             tintaK = saturate(tintaK + cFrio * smoothstep(0.75, 0.22, lumaClara) * 0.24);

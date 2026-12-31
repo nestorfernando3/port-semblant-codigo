@@ -32,6 +32,12 @@ namespace PortSemblant.Silueta
         Transform objetivoSeguidoEco;
         float distanciaPasoSonido;
         Vector3 ultimaPosicionPaso;
+        Action<EventoSonidoSilueta> delegadoEmitirSonido;
+        bool componentesAsegurados;
+        bool visualesPreparados;
+        Vector3 ultimaPosAplicada;
+        Quaternion ultimaRotAplicada = Quaternion.identity;
+        bool transformAplicada;
 
         public ModoSilueta ModoActual => modoActual;
         public EstadoActividadSilueta Estado => comportamientoActivo != null ? comportamientoActivo.Estado : EstadoActividadSilueta.EnCartel;
@@ -126,8 +132,18 @@ namespace PortSemblant.Silueta
 
             Vector3 dirPlana = comportamientoActivo.Direccion;
             transform.position = comportamientoActivo.Posicion;
+            ultimaPosAplicada = comportamientoActivo.Posicion;
             if (dirPlana.sqrMagnitude > 0.0001f)
-                transform.rotation = Quaternion.LookRotation(dirPlana, Vector3.up);
+            {
+                Quaternion rot = Quaternion.LookRotation(dirPlana, Vector3.up);
+                transform.rotation = rot;
+                ultimaRotAplicada = rot;
+            }
+            else
+            {
+                ultimaRotAplicada = transform.rotation;
+            }
+            transformAplicada = true;
 
             ultimaPosicionPaso = comportamientoActivo.Posicion;
             distanciaPasoSonido = 0f;
@@ -139,7 +155,11 @@ namespace PortSemblant.Silueta
 
             if (visualesModo)
             {
-                visualesModo.Preparar(cuerpo);
+                if (!visualesPreparados)
+                {
+                    visualesModo.Preparar(cuerpo);
+                    visualesPreparados = true;
+                }
                 visualesModo.Visibles = mostrarVisualesDeModo;
             }
 
@@ -197,24 +217,35 @@ namespace PortSemblant.Silueta
             dt = Mathf.Max(0f, dt);
             if (modoActual == ModoSilueta.Inactiva || comportamientoActivo == null) return;
 
-            AsegurarComponentes();
+            if (!componentesAsegurados || !cuerpo || !visualesModo) AsegurarComponentes();
 
             if (modoActual == ModoSilueta.EcoBarrioViejo && objetivoSeguidoEco)
                 barrioViejo.RegistrarEstadoJugador(objetivoSeguidoEco.position, objetivoSeguidoEco.forward);
 
             bool reducir = MovimientoReducido;
-            comportamientoActivo.Avanzar(dt, reducir, EmitirSonido);
+            delegadoEmitirSonido ??= EmitirSonido;
+            comportamientoActivo.Avanzar(dt, reducir, delegadoEmitirSonido);
 
             Vector3 pos = comportamientoActivo.Posicion;
             Vector3 dir = comportamientoActivo.Direccion;
-            transform.position = pos;
+            if (!transformAplicada || (pos - ultimaPosAplicada).sqrMagnitude > 1e-10f)
+            {
+                transform.position = pos;
+                ultimaPosAplicada = pos;
+            }
             if (dir.sqrMagnitude > 0.0001f)
             {
                 Quaternion rotObjetivo = Quaternion.LookRotation(dir, Vector3.up);
-                transform.rotation = reducir
+                Quaternion nuevaRot = reducir
                     ? rotObjetivo
                     : Quaternion.Slerp(transform.rotation, rotObjetivo, 1f - Mathf.Exp(-10f * Mathf.Max(dt, 0.001f)));
+                if (!transformAplicada || Quaternion.Angle(nuevaRot, ultimaRotAplicada) > 0.005f)
+                {
+                    transform.rotation = nuevaRot;
+                    ultimaRotAplicada = nuevaRot;
+                }
             }
+            transformAplicada = true;
 
             EmitirPasoSiAvanzo(pos, reducir);
 
@@ -268,12 +299,14 @@ namespace PortSemblant.Silueta
 
         void AsegurarComponentes()
         {
+            if (componentesAsegurados && cuerpo && visualesModo) return;
             if (!cuerpo) cuerpo = GetComponent<CuerpoImpresoSilueta>();
             if (!cuerpo) cuerpo = gameObject.AddComponent<CuerpoImpresoSilueta>();
             cuerpo.AsegurarConstruido();
 
             if (!visualesModo) visualesModo = GetComponent<VisualesModoSilueta>();
             if (!visualesModo) visualesModo = gameObject.AddComponent<VisualesModoSilueta>();
+            componentesAsegurados = true;
         }
 
         IComportamientoSilueta ResolverComportamiento(ModoSilueta modo) => modo switch
@@ -309,7 +342,11 @@ namespace PortSemblant.Silueta
         void SincronizarVisualesDeModo()
         {
             if (!visualesModo || !mostrarVisualesDeModo) return;
-            visualesModo.Preparar(cuerpo);
+            if (!visualesPreparados)
+            {
+                visualesModo.Preparar(cuerpo);
+                visualesPreparados = true;
+            }
 
             bool alto = ContrasteAlto;
             switch (modoActual)

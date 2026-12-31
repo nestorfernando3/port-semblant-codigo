@@ -154,6 +154,15 @@ namespace PortSemblant.Mundo2
             tiempoRestanteNota = 0f;
         }
 
+        string ultimaClaveAviso;
+        string ultimaTeclaAviso;
+        IdiomaJuego ultimoIdiomaAviso;
+        bool ultimoUsaMandoAviso;
+        bool avisoTextoValido;
+        TipoRastroAlmacenes ultimoRastroColor;
+        bool ultimoAltoContrasteColor;
+        bool colorHumedadValido;
+
         public void Actualizar(
             float dt,
             bool ocultarPorMenu,
@@ -163,9 +172,9 @@ namespace PortSemblant.Mundo2
             AsegurarConstruida();
             if (ocultarPorMenu)
             {
-                if (panelAviso) panelAviso.SetActive(false);
-                if (panelHumedad) panelHumedad.SetActive(false);
-                if (panelNota) panelNota.SetActive(false);
+                if (panelAviso && panelAviso.activeSelf) panelAviso.SetActive(false);
+                if (panelHumedad && panelHumedad.activeSelf) panelHumedad.SetActive(false);
+                if (panelNota && panelNota.activeSelf) panelNota.SetActive(false);
                 return;
             }
 
@@ -173,31 +182,51 @@ namespace PortSemblant.Mundo2
 
             // Aviso de acción única con el control real reasignable.
             bool mostrarAccion = accion.EsValida && !string.IsNullOrEmpty(accion.ClaveAviso);
-            if (panelAviso) panelAviso.SetActive(mostrarAccion);
+            if (panelAviso && panelAviso.activeSelf != mostrarAccion) panelAviso.SetActive(mostrarAccion);
             if (mostrarAccion && textoAviso)
             {
                 string tecla = EtiquetasDeGuia.Tecla(EtiquetasDeGuia.De(AccionControl.Encuadrar, usaMando));
-                string verbo = TextosRespaldoAlmacenes.Obtener(accion.ClaveAviso);
-                textoAviso.text = $"{tecla} · {verbo}";
-                LayoutRebuilder.ForceRebuildLayoutImmediate(rectAviso);
+                IdiomaJuego idioma = TextosDelJuego.IdiomaActual;
+                if (!avisoTextoValido ||
+                    ultimoUsaMandoAviso != usaMando ||
+                    ultimoIdiomaAviso != idioma ||
+                    !string.Equals(ultimaClaveAviso, accion.ClaveAviso, System.StringComparison.Ordinal) ||
+                    !string.Equals(ultimaTeclaAviso, tecla, System.StringComparison.Ordinal))
+                {
+                    avisoTextoValido = true;
+                    ultimoUsaMandoAviso = usaMando;
+                    ultimoIdiomaAviso = idioma;
+                    ultimaClaveAviso = accion.ClaveAviso;
+                    ultimaTeclaAviso = tecla;
+                    string verbo = TextosRespaldoAlmacenes.Obtener(accion.ClaveAviso);
+                    textoAviso.text = $"{tecla} · {verbo}";
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(rectAviso);
+                }
             }
 
             // Barra de humedad del tinte en la línea.
             bool mojada = seguimiento != null && seguimiento.EstaMojada;
-            if (panelHumedad) panelHumedad.SetActive(mojada);
+            if (panelHumedad && panelHumedad.activeSelf != mojada) panelHumedad.SetActive(mojada);
             if (mojada && rellenoHumedad)
             {
                 rellenoHumedad.fillAmount = seguimiento.HumedadNormalizada;
                 bool alto = OpcionesDelJuego.Contraste == ContrasteDeTinta.Alto;
-                Color col = DatosRastroAlmacenes.ColorDeRastro(seguimiento.RastroActivo);
-                rellenoHumedad.color = alto ? Color.Lerp(col, Color.black, 0.35f) : col;
+                if (!colorHumedadValido || ultimoRastroColor != seguimiento.RastroActivo || ultimoAltoContrasteColor != alto)
+                {
+                    colorHumedadValido = true;
+                    ultimoRastroColor = seguimiento.RastroActivo;
+                    ultimoAltoContrasteColor = alto;
+                    Color col = DatosRastroAlmacenes.ColorDeRastro(seguimiento.RastroActivo);
+                    rellenoHumedad.color = alto ? Color.Lerp(col, Color.black, 0.35f) : col;
+                }
             }
 
             // Nota breve de escena/error.
             if (tiempoRestanteNota > 0f)
             {
                 tiempoRestanteNota = Mathf.Max(0f, tiempoRestanteNota - dt);
-                if (panelNota) panelNota.SetActive(tiempoRestanteNota > 0f && !string.IsNullOrEmpty(textoNotaFijo));
+                bool mostrarNota = tiempoRestanteNota > 0f && !string.IsNullOrEmpty(textoNotaFijo);
+                if (panelNota && panelNota.activeSelf != mostrarNota) panelNota.SetActive(mostrarNota);
             }
             else if (panelNota && panelNota.activeSelf)
             {
@@ -205,7 +234,11 @@ namespace PortSemblant.Mundo2
             }
         }
 
-        void AlCambiarIdioma(IdiomaJuego _) => RefrescarEstilo();
+        void AlCambiarIdioma(IdiomaJuego _)
+        {
+            avisoTextoValido = false;
+            RefrescarEstilo();
+        }
 
         void RefrescarEstilo()
         {

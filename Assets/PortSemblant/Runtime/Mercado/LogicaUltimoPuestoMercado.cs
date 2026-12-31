@@ -65,19 +65,47 @@ namespace PortSemblant.Mercado
         public static string ClaveCuentaDeSarten(float zMuda, float zA, float zB, float zC, float zD)
         {
             int antes = (zA < zMuda ? 1 : 0) + (zB < zMuda ? 1 : 0) + (zC < zMuda ? 1 : 0) + (zD < zMuda ? 1 : 0);
-            return PrefijoCuenta + Mathf.Clamp(antes + 1, 1, 4);
+            return Mathf.Clamp(antes + 1, 1, 4) switch
+            {
+                1 => "mercado.progreso.sarten.cuenta.1",
+                2 => "mercado.progreso.sarten.cuenta.2",
+                3 => "mercado.progreso.sarten.cuenta.3",
+                _ => "mercado.progreso.sarten.cuenta.4",
+            };
         }
 
         /// <summary>Puesto de la sartén muda nombrando explícitamente la cuerda (oeste o fondo este) y el orden desde la entrada.</summary>
         public static string ClaveCuentaDeSarten(bool ladoOeste, float zMuda, float zA, float zB, float zC, float zD)
         {
             int antes = (zA < zMuda ? 1 : 0) + (zB < zMuda ? 1 : 0) + (zC < zMuda ? 1 : 0) + (zD < zMuda ? 1 : 0);
-            string cuerda = ladoOeste ? "oeste." : "este.";
-            return PrefijoCuenta + cuerda + Mathf.Clamp(antes + 1, 1, 4);
+            int pos = Mathf.Clamp(antes + 1, 1, 4);
+            if (ladoOeste)
+            {
+                return pos switch
+                {
+                    1 => "mercado.progreso.sarten.cuenta.oeste.1",
+                    2 => "mercado.progreso.sarten.cuenta.oeste.2",
+                    3 => "mercado.progreso.sarten.cuenta.oeste.3",
+                    _ => "mercado.progreso.sarten.cuenta.oeste.4",
+                };
+            }
+            return pos switch
+            {
+                1 => "mercado.progreso.sarten.cuenta.este.1",
+                2 => "mercado.progreso.sarten.cuenta.este.2",
+                3 => "mercado.progreso.sarten.cuenta.este.3",
+                _ => "mercado.progreso.sarten.cuenta.este.4",
+            };
         }
 
-        public static string ClaveMemoria(string idPendiente) =>
-            idPendiente is "frito" or "hielo" or "vivo" or "seco" ? PrefijoMemoria + idPendiente : string.Empty;
+        public static string ClaveMemoria(string idPendiente) => idPendiente switch
+        {
+            "frito" => "mercado.ultimo.memoria.frito",
+            "hielo" => "mercado.ultimo.memoria.hielo",
+            "vivo" => "mercado.ultimo.memoria.vivo",
+            "seco" => "mercado.ultimo.memoria.seco",
+            _ => string.Empty,
+        };
 
         /// <summary>
         /// Dirección real desde quien habla hasta el puesto que falta.
@@ -86,13 +114,18 @@ namespace PortSemblant.Mercado
         public static string ClaveDireccion(Vector3 desde, Vector3 hacia, bool desdeEntrada)
         {
             if (desdeEntrada)
-                return PrefijoDireccion + (hacia.x < 0f ? "nave_oeste_" : "nave_este_") +
-                       (hacia.z >= ZFondoDeNave ? "fondo" : "entrada");
+            {
+                if (hacia.x < 0f)
+                    return hacia.z >= ZFondoDeNave ? "mercado.ultimo.direccion.nave_oeste_fondo" : "mercado.ultimo.direccion.nave_oeste_entrada";
+                return hacia.z >= ZFondoDeNave ? "mercado.ultimo.direccion.nave_este_fondo" : "mercado.ultimo.direccion.nave_este_entrada";
+            }
 
             float dz = hacia.z - desde.z;
-            string tramo = dz >= 0f ? "fondo" : "entrada";
-            if (desde.x < 0f == hacia.x < 0f) return PrefijoDireccion + "fila_" + tramo;
-            return PrefijoDireccion + (Mathf.Abs(dz) < MargenMismaAltura ? "enfrente" : "enfrente_" + tramo);
+            if (desde.x < 0f == hacia.x < 0f)
+                return dz >= 0f ? "mercado.ultimo.direccion.fila_fondo" : "mercado.ultimo.direccion.fila_entrada";
+            if (Mathf.Abs(dz) < MargenMismaAltura)
+                return "mercado.ultimo.direccion.enfrente";
+            return dz >= 0f ? "mercado.ultimo.direccion.enfrente_fondo" : "mercado.ultimo.direccion.enfrente_entrada";
         }
     }
 }

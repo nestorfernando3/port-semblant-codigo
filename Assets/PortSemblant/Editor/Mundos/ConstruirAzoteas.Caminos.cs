@@ -96,20 +96,10 @@ namespace PortSemblant.Edicion.Mundos
             grp.position = new Vector3(centroSuelo.x, centroSuelo.y + 0.006f, centroSuelo.z);
             grp.rotation = dir.sqrMagnitude > 0.01f ? Quaternion.LookRotation(dir, Vector3.up) : Quaternion.identity;
 
-            Transform baseT = MaterialesBase.Pieza(PrimitiveType.Cylinder, "Orilla", grp,
-                Vector3.zero, new Vector3(0.48f, 0.006f, 0.58f), matTinta, false);
-            baseT.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-
-            Transform alma = MaterialesBase.Pieza(PrimitiveType.Cylinder, "Pigmento", grp,
-                new Vector3(0.02f, 0.005f, 0.03f), new Vector3(0.30f, 0.006f, 0.38f), matPigmento, false);
-            alma.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-
-            Transform gotaA = MaterialesBase.Pieza(PrimitiveType.Cylinder, "GotaA", grp,
-                new Vector3(-0.18f, 0.004f, 0.28f), new Vector3(0.11f, 0.005f, 0.15f), matPigmento, false);
-            gotaA.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-            Transform gotaB = MaterialesBase.Pieza(PrimitiveType.Cylinder, "GotaB", grp,
-                new Vector3(0.17f, 0.004f, 0.36f), new Vector3(0.09f, 0.005f, 0.12f), matTinta, false);
-            gotaB.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            OptimizadorEscenas46.PiezaMalla("Orilla", grp, OptimizadorEscenas46.MallaCharcoTinta(),
+                Vector3.zero, Vector3.one, matTinta, proyectarSombra: false);
+            OptimizadorEscenas46.PiezaMalla("Pigmento", grp, OptimizadorEscenas46.MallaCharcoPigmento(),
+                Vector3.zero, Vector3.one, matPigmento, proyectarSombra: false);
         }
     }
 }

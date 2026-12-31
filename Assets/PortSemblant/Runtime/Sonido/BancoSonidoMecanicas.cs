@@ -14,9 +14,31 @@ namespace PortSemblant.Sonido
         public const string CarpetaAssets = "Assets/PortSemblant/Sonido/Resources/Sonido/";
 
         static readonly Dictionary<string, AudioClip> cache = new();
+        static bool regresoCacheInicializado;
+        static bool regresoActivoCache;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ReiniciarAlArrancar() => cache.Clear();
+        static void ReiniciarAlArrancar()
+        {
+            cache.Clear();
+            if (regresoCacheInicializado)
+            {
+                SceneManager.sceneLoaded -= AlCargarEscena;
+                SceneManager.sceneUnloaded -= AlDescargarEscena;
+                regresoCacheInicializado = false;
+            }
+            regresoActivoCache = false;
+        }
+
+        static void AlCargarEscena(Scene escena, LoadSceneMode _)
+        {
+            if (escena.name == "Regreso") regresoActivoCache = true;
+        }
+
+        static void AlDescargarEscena(Scene escena)
+        {
+            if (escena.name == "Regreso") regresoActivoCache = false;
+        }
 
         public static void LimpiarCache() => cache.Clear();
 
@@ -89,8 +111,20 @@ namespace PortSemblant.Sonido
         /// <summary>True cuando la escena Regreso está cargada (prohíbe emitir sonido o aviso de Silueta).</summary>
         public static bool EsEscenaRegresoActiva()
         {
-            Scene regreso = SceneManager.GetSceneByName("Regreso");
-            return regreso.IsValid() && regreso.isLoaded;
+            if (!Application.isPlaying)
+            {
+                Scene regreso = SceneManager.GetSceneByName("Regreso");
+                return regreso.IsValid() && regreso.isLoaded;
+            }
+            if (!regresoCacheInicializado)
+            {
+                regresoCacheInicializado = true;
+                SceneManager.sceneLoaded += AlCargarEscena;
+                SceneManager.sceneUnloaded += AlDescargarEscena;
+                Scene regreso = SceneManager.GetSceneByName("Regreso");
+                regresoActivoCache = regreso.IsValid() && regreso.isLoaded;
+            }
+            return regresoActivoCache;
         }
 
         static AudioClip CargarRuta(string rutaRecurso)

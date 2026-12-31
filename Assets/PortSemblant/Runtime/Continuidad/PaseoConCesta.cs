@@ -22,6 +22,7 @@ namespace PortSemblant.Continuidad
 
         ComportamientoPersonaje comportamiento;
         GestoDelNudo gesto;
+        bool componentesBuscados;
         Transform figura;
         bool figuraBuscada;
         int indice;
@@ -45,6 +46,7 @@ namespace PortSemblant.Continuidad
         {
             comportamiento = GetComponent<ComportamientoPersonaje>();
             gesto = GetComponent<GestoDelNudo>();
+            componentesBuscados = true;
         }
 
         void Update()
@@ -57,12 +59,17 @@ namespace PortSemblant.Continuidad
 
         public void Avanzar(float dt)
         {
-            if (!comportamiento) comportamiento = GetComponent<ComportamientoPersonaje>();
-            if (!gesto) gesto = GetComponent<GestoDelNudo>();
+            if (!componentesBuscados)
+            {
+                comportamiento = GetComponent<ComportamientoPersonaje>();
+                gesto = GetComponent<GestoDelNudo>();
+                componentesBuscados = true;
+            }
 
             if (ruta == null || ruta.Length < 2 || OpcionesDelJuego.ReducirMovimiento)
             {
-                if (comportamiento) comportamiento.IntensidadPaso = 0f;
+                if (comportamiento && comportamiento.IntensidadPaso != 0f)
+                    comportamiento.IntensidadPaso = 0f;
                 return;
             }
 

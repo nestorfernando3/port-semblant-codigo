@@ -109,6 +109,11 @@ namespace PortSemblant.Edicion.Mundos
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Almacenes", "SueloPulidoM2", pulidos,
+                pulidos.GetComponentsInChildren<MeshFilter>(false),
+                mf => mf.transform.position.z < 38f ? "Sur" : (mf.transform.position.z < 60f ? "Paso" : "Cafe"),
+                contenedorLotes: pulidos, limpiarSobrantes: true);
 
             // 4. Marcas de manos a la altura del hombro (y = 1,36 m) bien salientes sobre hojas y jambas de las naves.
             (Vector3 pos, float yaw)[] marcasHombro =
@@ -183,6 +188,11 @@ namespace PortSemblant.Edicion.Mundos
                     g.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
                 }
             }
+            OptimizadorEscenas46.CombinarPorZonas(
+                "Almacenes", "GranosJuntaM2", granos,
+                granos.GetComponentsInChildren<MeshFilter>(false),
+                mf => mf.transform.position.z < 22f ? "Llegada" : (mf.transform.position.z < 32f ? "Muelle" : (mf.transform.position.z < 60f ? "Paso" : "Cafe")),
+                contenedorLotes: granos, limpiarSobrantes: true);
 
             // 8. Silla gastada con almohadilla de carga y cajón con taza de descanso (en ruta y en la nave del café).
             InstanciarM2("Almacen_SillaDescanso", huellas, new Vector3(39.4f, 0f, 52.8f), 54f, "SillaDescanso_Paso");
@@ -310,11 +320,9 @@ namespace PortSemblant.Edicion.Mundos
             if (!sh) sh = Shader.Find("Universal Render Pipeline/Unlit");
 
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(RutaMaterialHazLuz);
-            if (!mat)
-            {
-                mat = new Material(sh);
-                AssetDatabase.CreateAsset(mat, RutaMaterialHazLuz);
-            }
+            if (mat) return mat;
+            mat = new Material(sh);
+            AssetDatabase.CreateAsset(mat, RutaMaterialHazLuz);
             mat.shader = sh;
             mat.mainTexture = textura;
             mat.color = new Color(1.0f, 0.96f, 0.86f, 0.22f);
@@ -366,11 +374,9 @@ namespace PortSemblant.Edicion.Mundos
             if (!sh) sh = Shader.Find("Universal Render Pipeline/Unlit");
 
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(RutaMaterialPolvoBlando);
-            if (!mat)
-            {
-                mat = new Material(sh);
-                AssetDatabase.CreateAsset(mat, RutaMaterialPolvoBlando);
-            }
+            if (mat) return mat;
+            mat = new Material(sh);
+            AssetDatabase.CreateAsset(mat, RutaMaterialPolvoBlando);
             mat.shader = sh;
             mat.mainTexture = textura;
             mat.color = new Color(0.96f, 0.91f, 0.80f, 0.58f);
@@ -422,11 +428,9 @@ namespace PortSemblant.Edicion.Mundos
             if (!sh) sh = Shader.Find("Universal Render Pipeline/Unlit");
 
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(RutaMaterialSueloPulido);
-            if (!mat)
-            {
-                mat = new Material(sh);
-                AssetDatabase.CreateAsset(mat, RutaMaterialSueloPulido);
-            }
+            if (mat) return mat;
+            mat = new Material(sh);
+            AssetDatabase.CreateAsset(mat, RutaMaterialSueloPulido);
             mat.shader = sh;
             mat.mainTexture = textura;
             mat.color = new Color(0.98f, 0.96f, 0.90f, 0.38f);
@@ -482,22 +486,11 @@ namespace PortSemblant.Edicion.Mundos
             Transform nodo = MaterialesBase.Contenedor(nombre, padre);
             nodo.localPosition = pos;
 
-            // Cuerpo de mancha muy bajo en el suelo (sin colisión ni sombra) para no confundirse con pistas de signo.
-            Transform cuerpo = MaterialesBase.Pieza(PrimitiveType.Cylinder, "ManchaCuerpo", nodo,
-                Vector3.zero, new Vector3(radio * 1.45f, 0.008f, radio * 1.25f), matMancha, false);
-            cuerpo.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-
-            // Gotas secundarias: orgánicas e irregulares en las verdaderas; parejas en las falsas de catálogo.
-            for (int i = 0; i < 3; i++)
-            {
-                float ang = esFalsa ? i * 120f * Mathf.Deg2Rad : (i * 105f + 22f) * Mathf.Deg2Rad;
-                float dist = radio * (esFalsa ? 0.88f : 0.72f + (i % 2) * 0.28f);
-                float esc = radio * (esFalsa ? 0.34f : 0.26f + i * 0.08f);
-                Transform gota = MaterialesBase.Pieza(PrimitiveType.Cylinder, $"Gota_{i}", nodo,
-                    new Vector3(Mathf.Cos(ang) * dist, 0.001f, Mathf.Sin(ang) * dist),
-                    new Vector3(esc, 0.007f, esc * (esFalsa ? 1.0f : 0.78f)), matMancha, false);
-                gota.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-            }
+            // Cuerpo y tres gotas en una sola malla compartida (sin colisión ni sombra).
+            OptimizadorEscenas46.PiezaMalla(
+                "ManchaCuerpo", nodo, OptimizadorEscenas46.MallaManchaAlmacenes(esFalsa),
+                Vector3.zero, new Vector3(radio, 1f, radio), matMancha,
+                proyectarSombra: false, recibirSombra: true);
 
             // Aro de respuesta (inicialmente oculto; se enciende con idéntica fuerza en verdaderas y falsas al mojar el hilo).
             Transform aro = CrearAroRespuestaMancha(nodo, matAro, radio * 2.15f);
@@ -519,18 +512,10 @@ namespace PortSemblant.Edicion.Mundos
         {
             Transform aro = MaterialesBase.Contenedor("AroRespuestaTinta", padre);
             aro.localPosition = new Vector3(0f, 0.015f, 0f);
-            const int segmentos = 10;
-            float r = diametro * 0.5f;
-            float largoSeg = 2f * Mathf.PI * r / segmentos * 0.86f;
-            for (int i = 0; i < segmentos; i++)
-            {
-                float ang = (i / (float)segmentos) * Mathf.PI * 2f;
-                Transform seg = MaterialesBase.Caja($"AroSeg_{i}", aro,
-                    Mathf.Cos(ang) * r, 0f, Mathf.Sin(ang) * r,
-                    largoSeg, 0.012f, 0.085f, matAro, false);
-                seg.localRotation = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg + 90f, 0f);
-                seg.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-            }
+            OptimizadorEscenas46.PiezaMalla(
+                "AroMalla", aro, OptimizadorEscenas46.MallaAroRespuesta(),
+                Vector3.zero, new Vector3(diametro, 1f, diametro), matAro,
+                proyectarSombra: false, recibirSombra: true);
             aro.gameObject.SetActive(false);
             return aro;
         }

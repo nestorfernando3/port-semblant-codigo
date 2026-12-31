@@ -34,6 +34,7 @@ namespace PortSemblant.Edicion.Mundos
         {
             PrepararModelosMundo2();
             ConstruirPersonajesMundo2.Ejecutar();
+            OptimizadorEscenas46.OptimizarPrefabsDePersonajes("Assets/PortSemblant/Personajes/Mundo2");
             DatosMundo2 datos = ConstruirDatos();
 
             Scene escena = MaterialesBase.NuevaEscena();
@@ -116,20 +117,9 @@ namespace PortSemblant.Edicion.Mundos
                 string rutaAsset = ruta.Replace('\\', '/');
                 var imp = AssetImporter.GetAtPath(rutaAsset) as AudioImporter;
                 if (!imp) continue;
-                var ajustes = imp.defaultSampleSettings;
-                bool cambio = false;
-                if (!imp.forceToMono) { imp.forceToMono = true; cambio = true; }
-                if (imp.loadInBackground) { imp.loadInBackground = false; cambio = true; }
-                if (ajustes.loadType != AudioClipLoadType.DecompressOnLoad) { ajustes.loadType = AudioClipLoadType.DecompressOnLoad; cambio = true; }
-                if (ajustes.compressionFormat != AudioCompressionFormat.PCM) { ajustes.compressionFormat = AudioCompressionFormat.PCM; cambio = true; }
-                if (ajustes.sampleRateSetting != AudioSampleRateSetting.OverrideSampleRate) { ajustes.sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate; cambio = true; }
-                if (ajustes.sampleRateOverride != 48000) { ajustes.sampleRateOverride = 48000; cambio = true; }
-                if (ajustes.preloadAudioData) { ajustes.preloadAudioData = false; cambio = true; }
-                if (cambio)
-                {
-                    imp.defaultSampleSettings = ajustes;
+                if (ImportadorDePeso43.TryObtenerPerfilAudio(rutaAsset, out ImportadorDePeso43.PerfilAudio perfil)
+                    && ImportadorDePeso43.AplicarPerfilAudio(imp, perfil))
                     imp.SaveAndReimport();
-                }
             }
         }
 

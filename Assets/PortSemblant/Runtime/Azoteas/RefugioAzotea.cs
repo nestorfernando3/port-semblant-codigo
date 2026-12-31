@@ -68,10 +68,13 @@ namespace PortSemblant.Azoteas
             origenHumoLocal = origenHumo;
         }
 
+        bool pistasReducidasAplicadas;
+
         void Awake()
         {
             GuardarBaseTelas();
             ActualizarPistasCalle(0f, reducir: true);
+            pistasReducidasAplicadas = true;
         }
 
         void Update()
@@ -81,7 +84,19 @@ namespace PortSemblant.Azoteas
             if (!reducir) reloj += dt;
 
             ActualizarPresenciaFigura();
-            ActualizarPistasCalle(reducir ? 0f : reloj, reducir);
+            if (reducir)
+            {
+                if (!pistasReducidasAplicadas)
+                {
+                    ActualizarPistasCalle(0f, true);
+                    pistasReducidasAplicadas = true;
+                }
+            }
+            else
+            {
+                pistasReducidasAplicadas = false;
+                ActualizarPistasCalle(reloj, false);
+            }
         }
 
         void GuardarBaseTelas()

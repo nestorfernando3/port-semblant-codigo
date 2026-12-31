@@ -159,14 +159,17 @@ namespace PortSemblant.Marco
             if (!activa) return;
 
             float dt = Mathf.Min(Mathf.Max(Time.unscaledDeltaTime, Time.deltaTime), 0.05f);
-            tiempoTransicion = Mathf.Min(DuracionFundido, tiempoTransicion + dt);
-            float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(tiempoTransicion / DuracionFundido));
-            if (grupoContenido) grupoContenido.alpha = u;
-            if (rectImagen)
+            if (tiempoTransicion < DuracionFundido)
             {
-                // Con Reducir movimiento, solo fundido puro sin desplazamiento.
-                float derivaX = OpcionesDelJuego.ReducirMovimiento ? 0f : Mathf.Lerp(10f, 0f, u);
-                rectImagen.anchoredPosition = new Vector2(derivaX, 0f);
+                tiempoTransicion = Mathf.Min(DuracionFundido, tiempoTransicion + dt);
+                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(tiempoTransicion / DuracionFundido));
+                if (grupoContenido) grupoContenido.alpha = u;
+                if (rectImagen)
+                {
+                    // Con Reducir movimiento, solo fundido puro sin desplazamiento.
+                    float derivaX = OpcionesDelJuego.ReducirMovimiento ? 0f : Mathf.Lerp(10f, 0f, u);
+                    rectImagen.anchoredPosition = new Vector2(derivaX, 0f);
+                }
             }
 
             if (Time.frameCount <= fotogramaApertura) return;

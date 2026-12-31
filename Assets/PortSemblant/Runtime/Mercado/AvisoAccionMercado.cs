@@ -234,11 +234,30 @@ namespace PortSemblant.Mercado
                 return;
 
             AplicarTextoYPosicion(snap: !visible);
+            fotogramaAplicado = Time.frameCount;
+            ultimoAvisoManchaVisible = avisoMancha && avisoMancha.Visible;
+            if (camaraActiva)
+            {
+                ultimaCamPosAviso = camaraActiva.transform.position;
+                ultimaCamRotAviso = camaraActiva.transform.rotation;
+            }
         }
+
+        int fotogramaAplicado = -1;
+        bool ultimoAvisoManchaVisible;
+        Vector3 ultimaCamPosAviso;
+        Quaternion ultimaCamRotAviso;
 
         void LateUpdate()
         {
             if (!deseaMostrarse || !lienzo || !camaraActiva) return;
+            bool manchaVis = avisoMancha && avisoMancha.Visible;
+            if (fotogramaAplicado == Time.frameCount &&
+                visible &&
+                manchaVis == ultimoAvisoManchaVisible &&
+                camaraActiva.transform.position == ultimaCamPosAviso &&
+                camaraActiva.transform.rotation == ultimaCamRotAviso)
+                return;
             if (!ResolverExclusividadConMancha()) return;
             AplicarTextoYPosicion(snap: !visible);
         }

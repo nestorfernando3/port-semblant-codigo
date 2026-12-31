@@ -47,10 +47,12 @@ namespace PortSemblant.Comun
     public sealed class AvisoAccionDeBarrio : MonoBehaviour
     {
         Canvas lienzo;
+        RectTransform rectTransformLienzo;
         RectTransform tarjeta;
         Image hoja;
         Text etiqueta;
         CanvasGroup grupo;
+        readonly TextGenerator generadorTexto = new();
 
         AvisoCaminoDeTinta avisoMancha;
         ManchaDeTinta manchaFigura;
@@ -68,6 +70,20 @@ namespace PortSemblant.Comun
         bool accionEnAlcance;
         bool teniaPosicion;
         Vector2 posPantallaSuave;
+
+        bool cacheTextoValido;
+        string cacheClavePrincipal;
+        string cacheClaveSecundaria;
+        bool cacheEnAlcance;
+        bool cacheSoloSecundario;
+        bool cacheUsaMando;
+        IdiomaJuego cacheIdioma;
+        int versionEstiloOControles;
+        int cacheVersionEstiloOControles = -1;
+        bool tamanoHojaSucio = true;
+        int ultimoContrasteAplicado = -1;
+        bool tienePosAnclada;
+        Vector2 ultimaPosAnclada;
 
         public bool Visible => visible && lienzo && lienzo.gameObject.activeSelf;
         public string TextoActual => Visible ? textoPlano : string.Empty;
@@ -102,18 +118,29 @@ namespace PortSemblant.Comun
 
         void RefrescarEstilo()
         {
+            versionEstiloOControles++;
+            cacheTextoValido = false;
+            tamanoHojaSucio = true;
+            ultimoContrasteAplicado = -1;
             if (!lienzo) return;
             EstiloPapelTinta.RefrescarTodoEn(lienzo.transform);
-            if (visible) AjustarTamanoHoja();
+            if (visible)
+            {
+                AjustarTamanoHoja();
+                tamanoHojaSucio = false;
+            }
         }
 
         public void Ocultar()
         {
+            if (!deseaMostrarse && !visible && (!lienzo || !lienzo.gameObject.activeSelf)) return;
             deseaMostrarse = false;
             visible = false;
             teniaPosicion = false;
+            tienePosAnclada = false;
             textoPlano = string.Empty;
             textoRico = string.Empty;
+            cacheTextoValido = false;
             if (lienzo && lienzo.gameObject.activeSelf)
                 lienzo.gameObject.SetActive(false);
         }
@@ -142,46 +169,69 @@ namespace PortSemblant.Comun
             AsegurarInterfaz();
             usaMando = EtiquetasDeGuia.DetectarMando(usaMando);
 
-            string teclaAccion = EtiquetasDeGuia.De(AccionControl.Encuadrar, usaMando);
-            string teclaSec = EtiquetasDeGuia.De(AccionControl.SoltarDibujo, usaMando);
-            string teclaAccionRica = EtiquetasDeGuia.Tecla(teclaAccion);
-            string teclaSecRica = EtiquetasDeGuia.Tecla(teclaSec);
+            IdiomaJuego idiomaActual = TextosDelJuego.IdiomaActual;
+            bool cambioContenido = !cacheTextoValido
+                || cacheUsaMando != usaMando
+                || cacheEnAlcance != datos.EnAlcance
+                || cacheSoloSecundario != datos.SoloSecundario
+                || cacheIdioma != idiomaActual
+                || cacheVersionEstiloOControles != versionEstiloOControles
+                || !string.Equals(cacheClavePrincipal, datos.ClaveVerboPrincipal, StringComparison.Ordinal)
+                || !string.Equals(cacheClaveSecundaria, datos.ClaveVerboSecundario, StringComparison.Ordinal);
 
-            bool tieneSec = !string.IsNullOrWhiteSpace(datos.ClaveVerboSecundario);
-            string verboSec = tieneSec ? TextosDelJuego.Obtener(datos.ClaveVerboSecundario) : string.Empty;
+            if (cambioContenido)
+            {
+                string teclaAccion = EtiquetasDeGuia.De(AccionControl.Encuadrar, usaMando);
+                string teclaSec = EtiquetasDeGuia.De(AccionControl.SoltarDibujo, usaMando);
+                string teclaAccionRica = EtiquetasDeGuia.Tecla(teclaAccion);
+                string teclaSecRica = EtiquetasDeGuia.Tecla(teclaSec);
 
-            if (datos.SoloSecundario && tieneSec)
-            {
-                textoPlano = TextosDelJuego.Formatear("mercado.accion.formato", teclaSec, verboSec);
-                textoRico = TextosDelJuego.Formatear("mercado.accion.formato", teclaSecRica, verboSec);
-            }
-            else if (datos.EnAlcance && !string.IsNullOrWhiteSpace(datos.ClaveVerboPrincipal))
-            {
-                string verbo = TextosDelJuego.Obtener(datos.ClaveVerboPrincipal);
-                if (tieneSec)
+                bool tieneSec = !string.IsNullOrWhiteSpace(datos.ClaveVerboSecundario);
+                string verboSec = tieneSec ? TextosDelJuego.Obtener(datos.ClaveVerboSecundario) : string.Empty;
+
+                if (datos.SoloSecundario && tieneSec)
                 {
-                    textoPlano = TextosDelJuego.Formatear("mercado.accion.formato_doble", teclaAccion, verbo, teclaSec, verboSec);
-                    textoRico = TextosDelJuego.Formatear("mercado.accion.formato_doble", teclaAccionRica, verbo, teclaSecRica, verboSec);
+                    textoPlano = TextosDelJuego.Formatear("mercado.accion.formato", teclaSec, verboSec);
+                    textoRico = TextosDelJuego.Formatear("mercado.accion.formato", teclaSecRica, verboSec);
+                }
+                else if (datos.EnAlcance && !string.IsNullOrWhiteSpace(datos.ClaveVerboPrincipal))
+                {
+                    string verbo = TextosDelJuego.Obtener(datos.ClaveVerboPrincipal);
+                    if (tieneSec)
+                    {
+                        textoPlano = TextosDelJuego.Formatear("mercado.accion.formato_doble", teclaAccion, verbo, teclaSec, verboSec);
+                        textoRico = TextosDelJuego.Formatear("mercado.accion.formato_doble", teclaAccionRica, verbo, teclaSecRica, verboSec);
+                    }
+                    else
+                    {
+                        textoPlano = TextosDelJuego.Formatear("mercado.accion.formato", teclaAccion, verbo);
+                        textoRico = TextosDelJuego.Formatear("mercado.accion.formato", teclaAccionRica, verbo);
+                    }
                 }
                 else
                 {
-                    textoPlano = TextosDelJuego.Formatear("mercado.accion.formato", teclaAccion, verbo);
-                    textoRico = TextosDelJuego.Formatear("mercado.accion.formato", teclaAccionRica, verbo);
+                    string acercarse = TextosDelJuego.Obtener("mercado.accion.acercarse");
+                    if (tieneSec)
+                    {
+                        textoPlano = TextosDelJuego.Formatear("mercado.accion.formato_acercarse_soltar", acercarse, teclaSec, verboSec);
+                        textoRico = TextosDelJuego.Formatear("mercado.accion.formato_acercarse_soltar", acercarse, teclaSecRica, verboSec);
+                    }
+                    else
+                    {
+                        textoPlano = acercarse;
+                        textoRico = acercarse;
+                    }
                 }
-            }
-            else
-            {
-                string acercarse = TextosDelJuego.Obtener("mercado.accion.acercarse");
-                if (tieneSec)
-                {
-                    textoPlano = TextosDelJuego.Formatear("mercado.accion.formato_acercarse_soltar", acercarse, teclaSec, verboSec);
-                    textoRico = TextosDelJuego.Formatear("mercado.accion.formato_acercarse_soltar", acercarse, teclaSecRica, verboSec);
-                }
-                else
-                {
-                    textoPlano = acercarse;
-                    textoRico = acercarse;
-                }
+
+                cacheTextoValido = true;
+                cacheClavePrincipal = datos.ClaveVerboPrincipal;
+                cacheClaveSecundaria = datos.ClaveVerboSecundario;
+                cacheEnAlcance = datos.EnAlcance;
+                cacheSoloSecundario = datos.SoloSecundario;
+                cacheUsaMando = usaMando;
+                cacheIdioma = idiomaActual;
+                cacheVersionEstiloOControles = versionEstiloOControles;
+                tamanoHojaSucio = true;
             }
 
             puntoMundoObjetivo = datos.PuntoMundo + Vector3.up * 0.68f;
@@ -189,8 +239,11 @@ namespace PortSemblant.Comun
             accionEnAlcance = datos.EnAlcance;
             deseaMostrarse = true;
 
-            if (!ResolverExclusividadConMancha()) return;
-            AplicarTextoYPosicion(snap: !visible);
+            if (!visible || !Application.isPlaying)
+            {
+                if (!ResolverExclusividadConMancha()) return;
+                AplicarTextoYPosicion(snap: !visible);
+            }
         }
 
         void LateUpdate()
@@ -229,12 +282,23 @@ namespace PortSemblant.Comun
         {
             if (!lienzo || !camaraActiva || !etiqueta || !tarjeta) return;
 
-            bool alto = OpcionesDelJuego.Contraste == ContrasteDeTinta.Alto;
-            hoja.color = EstiloPapelTinta.PapelBase(alto);
+            int contrasteInt = (int)OpcionesDelJuego.Contraste;
+            if (contrasteInt != ultimoContrasteAplicado)
+            {
+                hoja.color = EstiloPapelTinta.PapelBase(OpcionesDelJuego.Contraste == ContrasteDeTinta.Alto);
+                ultimoContrasteAplicado = contrasteInt;
+            }
             if (!string.Equals(etiqueta.text, textoRico, StringComparison.Ordinal))
+            {
                 etiqueta.text = textoRico;
+                tamanoHojaSucio = true;
+            }
 
-            AjustarTamanoHoja();
+            if (tamanoHojaSucio)
+            {
+                AjustarTamanoHoja();
+                tamanoHojaSucio = false;
+            }
 
             Vector3 punto = puntoMundoObjetivo;
             Vector3 vp = camaraActiva.WorldToViewportPoint(punto);
@@ -250,7 +314,7 @@ namespace PortSemblant.Comun
                 return;
             }
 
-            Rect rectLienzo = ((RectTransform)lienzo.transform).rect;
+            Rect rectLienzo = rectTransformLienzo.rect;
             Vector2 deseada = new(vp.x * rectLienzo.width, vp.y * rectLienzo.height);
             Rect rectTarjeta = PosicionadorDeAvisoEnPantalla.RectanguloTarjetaObjetivo(rectTarjetaObjetivo, rectLienzo);
             PosicionadorDeAvisoEnPantalla.TryObtenerRectanguloCabeza(transformFigura, camaraActiva, rectLienzo, out Rect rectCabeza);
@@ -271,10 +335,15 @@ namespace PortSemblant.Comun
                 posPantallaSuave = Vector2.Lerp(posPantallaSuave, destino, 1f - Mathf.Exp(-18f * Mathf.Min(Time.unscaledDeltaTime, 0.05f)));
             }
 
-            tarjeta.anchoredPosition = posPantallaSuave;
+            if (!tienePosAnclada || (posPantallaSuave - ultimaPosAnclada).sqrMagnitude > 0.01f)
+            {
+                tarjeta.anchoredPosition = posPantallaSuave;
+                ultimaPosAnclada = posPantallaSuave;
+                tienePosAnclada = true;
+            }
             visible = true;
             if (!lienzo.gameObject.activeSelf) lienzo.gameObject.SetActive(true);
-            grupo.alpha = 1f;
+            if (grupo.alpha != 1f) grupo.alpha = 1f;
         }
 
         void AjustarTamanoHoja()
@@ -282,11 +351,10 @@ namespace PortSemblant.Comun
             if (!etiqueta || !tarjeta) return;
 
             float esc = OpcionesDelJuego.EscalaTexto;
-            var gen = new TextGenerator();
             TextGenerationSettings ajAncho = etiqueta.GetGenerationSettings(new Vector2(2000f, 200f));
             ajAncho.richText = true;
             ajAncho.scaleFactor = 1f;
-            float anchoTexto = gen.GetPreferredWidth(etiqueta.text, ajAncho);
+            float anchoTexto = generadorTexto.GetPreferredWidth(etiqueta.text, ajAncho);
 
             float anchoMin = Mathf.Round(190f * Mathf.Lerp(1f, esc, 0.45f));
             float anchoMax = Mathf.Round(Mathf.Min(1380f, 820f * Mathf.Lerp(1f, esc, 0.65f)));
@@ -295,7 +363,7 @@ namespace PortSemblant.Comun
             TextGenerationSettings ajAlto = etiqueta.GetGenerationSettings(new Vector2(Mathf.Max(60f, ancho - 40f), 0f));
             ajAlto.richText = true;
             ajAlto.scaleFactor = 1f;
-            float altoTexto = gen.GetPreferredHeight(etiqueta.text, ajAlto);
+            float altoTexto = generadorTexto.GetPreferredHeight(etiqueta.text, ajAlto);
             float altoMin = Mathf.Round(58f * Mathf.Lerp(1f, esc, 0.55f));
             float alto = Mathf.Max(altoMin, Mathf.Ceil(altoTexto * 1.10f) + 30f);
 
@@ -308,6 +376,7 @@ namespace PortSemblant.Comun
             var go = new GameObject("AvisoAccionDeBarrio");
             go.transform.SetParent(transform, false);
             lienzo = go.AddComponent<Canvas>();
+            rectTransformLienzo = (RectTransform)lienzo.transform;
             lienzo.renderMode = RenderMode.ScreenSpaceOverlay;
             lienzo.sortingOrder = 40;
             var scaler = go.AddComponent<CanvasScaler>();

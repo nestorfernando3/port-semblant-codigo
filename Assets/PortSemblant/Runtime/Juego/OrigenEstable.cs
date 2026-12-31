@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PortSemblant.Juego
@@ -9,25 +10,39 @@ namespace PortSemblant.Juego
     public static class OrigenEstable
     {
         static readonly int IdOrigenFijo = Shader.PropertyToID("_OrigenFijo");
+        static readonly MaterialPropertyBlock bloqueCompartido = new();
+        static readonly List<Renderer> renderersBuffer = new(32);
 
         public static void Fijar(GameObject raiz)
         {
-            var bloque = new MaterialPropertyBlock();
-            foreach (Renderer r in raiz.GetComponentsInChildren<Renderer>(true))
+            if (!raiz) return;
+            renderersBuffer.Clear();
+            raiz.GetComponentsInChildren(true, renderersBuffer);
+            for (int i = 0; i < renderersBuffer.Count; i++)
             {
-                if (!r.sharedMaterial || !r.sharedMaterial.HasProperty(IdOrigenFijo) || EstaFijado(r)) continue;
+                Renderer r = renderersBuffer[i];
+                if (!r || !r.sharedMaterial || !r.sharedMaterial.HasProperty(IdOrigenFijo)) continue;
+                if (r.HasPropertyBlock())
+                {
+                    r.GetPropertyBlock(bloqueCompartido);
+                    if (bloqueCompartido.GetVector(IdOrigenFijo).w > 0.5f) continue;
+                }
+                else
+                {
+                    bloqueCompartido.Clear();
+                }
                 Vector3 p = r.transform.position;
-                r.GetPropertyBlock(bloque);
-                bloque.SetVector(IdOrigenFijo, new Vector4(p.x, p.y, p.z, 1f));
-                r.SetPropertyBlock(bloque);
+                bloqueCompartido.SetVector(IdOrigenFijo, new Vector4(p.x, p.y, p.z, 1f));
+                r.SetPropertyBlock(bloqueCompartido);
             }
+            renderersBuffer.Clear();
         }
 
         public static bool EstaFijado(Renderer r)
         {
-            var bloque = new MaterialPropertyBlock();
-            r.GetPropertyBlock(bloque);
-            return bloque.GetVector(IdOrigenFijo).w > 0.5f;
+            if (!r || !r.HasPropertyBlock()) return false;
+            r.GetPropertyBlock(bloqueCompartido);
+            return bloqueCompartido.GetVector(IdOrigenFijo).w > 0.5f;
         }
     }
 }

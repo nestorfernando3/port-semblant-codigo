@@ -131,6 +131,7 @@ namespace PortSemblant.Edicion.Mundos
             Directory.CreateDirectory(CarpetaMateriales);
             Directory.CreateDirectory(CarpetaMallas);
             cacheMat.Clear();
+            cacheMatPorFirma.Clear();
             cacheFbx.Clear();
 
             ConfigurarImportacionModelos();
@@ -179,19 +180,9 @@ namespace PortSemblant.Edicion.Mundos
                 string ruta = archivo.Replace('\\', '/');
                 var imp = AssetImporter.GetAtPath(ruta) as AudioImporter;
                 if (!imp) continue;
-                bool dirty = false;
-                if (!imp.forceToMono) { imp.forceToMono = true; dirty = true; }
-                AudioImporterSampleSettings cfg = imp.defaultSampleSettings;
-                if (cfg.loadType != AudioClipLoadType.DecompressOnLoad ||
-                    cfg.compressionFormat != AudioCompressionFormat.PCM)
-                {
-                    cfg.loadType = AudioClipLoadType.DecompressOnLoad;
-                    cfg.compressionFormat = AudioCompressionFormat.PCM;
-                    cfg.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
-                    imp.defaultSampleSettings = cfg;
-                    dirty = true;
-                }
-                if (dirty) imp.SaveAndReimport();
+                if (ImportadorDePeso43.TryObtenerPerfilAudio(ruta, out ImportadorDePeso43.PerfilAudio perfil)
+                    && ImportadorDePeso43.AplicarPerfilAudio(imp, perfil))
+                    imp.SaveAndReimport();
             }
         }
 
@@ -206,33 +197,56 @@ namespace PortSemblant.Edicion.Mundos
             return lista.ToArray();
         }
 
+        static readonly Dictionary<string, Material> cacheMatPorFirma = new(StringComparer.Ordinal);
+
+        static string FirmaAzotea(float valor, Vector4 tinte) =>
+            $"{Mathf.RoundToInt(valor * 1000f)}|{Mathf.RoundToInt(tinte.x * 1000f)}|{Mathf.RoundToInt(tinte.y * 1000f)}|{Mathf.RoundToInt(tinte.z * 1000f)}|{Mathf.RoundToInt(tinte.w * 1000f)}";
+
         static Material MaterialGris(string nombre, float valor)
         {
             if (cacheMat.TryGetValue(nombre, out Material existente) && existente)
                 return existente;
+
+            string firma = FirmaAzotea(valor, Vector4.zero);
+            if (cacheMatPorFirma.TryGetValue(firma, out Material canonico) && canonico)
+            {
+                cacheMat[nombre] = canonico;
+                return canonico;
+            }
 
             string ruta = CarpetaMateriales + nombre + ".mat";
             Shader sh = Shader.Find("PortSemblant/Grisalla");
             if (!sh) throw new InvalidOperationException("Falta el shader PortSemblant/Grisalla");
 
             Material m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!m)
+            bool nuevo = !m;
+            if (nuevo)
             {
                 m = new Material(sh);
                 AssetDatabase.CreateAsset(m, ruta);
             }
-            m.shader = sh;
-            m.SetFloat("_Valor", valor);
-            m.SetFloat("_Pigmento", 3f);
-            m.SetColor("_ColorPropio", new Color(1f, 1f, 1f, 0f));
-            m.SetVector("_TinteDirecto", Vector4.zero);
-            m.SetVector("_Franjas", Vector4.zero);
-            m.SetFloat("_SoloConColor", 0f);
-            m.DisableKeyword("_SOLOCONCOLOR_ON");
-            m.DisableKeyword("_TRAZOTEXTO_ON");
-            m.enableInstancing = true;
-            EditorUtility.SetDirty(m);
+            bool cambio = nuevo
+                || m.shader != sh
+                || Mathf.Abs(m.GetFloat("_Valor") - valor) > 1e-4f
+                || Mathf.Abs(m.GetFloat("_Pigmento") - 3f) > 1e-4f
+                || m.GetVector("_TinteDirecto").sqrMagnitude > 1e-6f
+                || !m.enableInstancing;
+            if (cambio)
+            {
+                m.shader = sh;
+                m.SetFloat("_Valor", valor);
+                m.SetFloat("_Pigmento", 3f);
+                m.SetColor("_ColorPropio", new Color(1f, 1f, 1f, 0f));
+                m.SetVector("_TinteDirecto", Vector4.zero);
+                m.SetVector("_Franjas", Vector4.zero);
+                m.SetFloat("_SoloConColor", 0f);
+                m.DisableKeyword("_SOLOCONCOLOR_ON");
+                m.DisableKeyword("_TRAZOTEXTO_ON");
+                m.enableInstancing = true;
+                EditorUtility.SetDirty(m);
+            }
             cacheMat[nombre] = m;
+            cacheMatPorFirma[firma] = m;
             return m;
         }
 
@@ -245,29 +259,48 @@ namespace PortSemblant.Edicion.Mundos
             if (cacheMat.TryGetValue(nombre, out Material existente) && existente)
                 return existente;
 
+            Color lin = colorSrgb.linear;
+            Vector4 tinte = new(lin.r, lin.g, lin.b, Mathf.Clamp01(fuerza));
+            string firma = FirmaAzotea(valor, tinte);
+            if (cacheMatPorFirma.TryGetValue(firma, out Material canonico) && canonico)
+            {
+                cacheMat[nombre] = canonico;
+                return canonico;
+            }
+
             string ruta = CarpetaMateriales + nombre + ".mat";
             Shader sh = Shader.Find("PortSemblant/Grisalla");
             if (!sh) throw new InvalidOperationException("Falta el shader PortSemblant/Grisalla");
 
             Material m = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!m)
+            bool nuevo = !m;
+            if (nuevo)
             {
                 m = new Material(sh);
                 AssetDatabase.CreateAsset(m, ruta);
             }
-            Color lin = colorSrgb.linear;
-            m.shader = sh;
-            m.SetFloat("_Valor", valor);
-            m.SetFloat("_Pigmento", 3f);
-            m.SetColor("_ColorPropio", new Color(1f, 1f, 1f, 0f));
-            m.SetVector("_TinteDirecto", new Vector4(lin.r, lin.g, lin.b, Mathf.Clamp01(fuerza)));
-            m.SetVector("_Franjas", Vector4.zero);
-            m.SetFloat("_SoloConColor", 0f);
-            m.DisableKeyword("_SOLOCONCOLOR_ON");
-            m.DisableKeyword("_TRAZOTEXTO_ON");
-            m.enableInstancing = true;
-            EditorUtility.SetDirty(m);
+            bool cambio = nuevo
+                || m.shader != sh
+                || Mathf.Abs(m.GetFloat("_Valor") - valor) > 1e-4f
+                || Mathf.Abs(m.GetFloat("_Pigmento") - 3f) > 1e-4f
+                || (m.GetVector("_TinteDirecto") - tinte).sqrMagnitude > 1e-5f
+                || !m.enableInstancing;
+            if (cambio)
+            {
+                m.shader = sh;
+                m.SetFloat("_Valor", valor);
+                m.SetFloat("_Pigmento", 3f);
+                m.SetColor("_ColorPropio", new Color(1f, 1f, 1f, 0f));
+                m.SetVector("_TinteDirecto", tinte);
+                m.SetVector("_Franjas", Vector4.zero);
+                m.SetFloat("_SoloConColor", 0f);
+                m.DisableKeyword("_SOLOCONCOLOR_ON");
+                m.DisableKeyword("_TRAZOTEXTO_ON");
+                m.enableInstancing = true;
+                EditorUtility.SetDirty(m);
+            }
             cacheMat[nombre] = m;
+            cacheMatPorFirma[firma] = m;
             return m;
         }
 
@@ -425,10 +458,7 @@ namespace PortSemblant.Edicion.Mundos
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
             {
                 if (r is SkinnedMeshRenderer smr)
-                {
-                    smr.updateWhenOffscreen = true;
-                    smr.forceMatrixRecalculationPerRender = true;
-                }
+                    OptimizadorEscenas46.OptimizarSkinnedPersonaje(smr);
                 Material[] prev = r.sharedMaterials;
                 var map = new Material[prev.Length];
                 for (int i = 0; i < prev.Length; i++)

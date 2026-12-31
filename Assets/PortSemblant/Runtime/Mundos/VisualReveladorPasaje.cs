@@ -110,54 +110,74 @@ namespace PortSemblant.Mundos
             construido = true;
         }
 
+        bool huellasActivasPrevias = true;
+        bool trampaAbatidaCompleta;
+
         public void Actualizar(RastroReveladorPasaje rastro, bool mostrarManchaOrigen, float dt)
         {
             if (!construido || rastro == null) return;
 
             bool mostrarCubeta = mostrarManchaOrigen && !rastro.FotografoEnTripode;
-            if (cubetaYMancha) cubetaYMancha.gameObject.SetActive(mostrarCubeta);
+            if (cubetaYMancha && cubetaYMancha.gameObject.activeSelf != mostrarCubeta)
+                cubetaYMancha.gameObject.SetActive(mostrarCubeta);
 
-            for (int i = 0; i < huellasReales.Count; i++)
+            if (rastro.TieneReveladorEnLinea || huellasActivasPrevias)
             {
-                float vis = rastro.CalcularVisibilidadHuellaReal(i);
-                bool activa = vis > 0.03f;
-                Transform t = huellasReales[i];
-                if (!t) continue;
-                t.gameObject.SetActive(activa);
-                if (activa)
+                bool algunaActiva = false;
+                for (int i = 0; i < huellasReales.Count; i++)
                 {
-                    float s = Mathf.Lerp(0.45f, 1.0f, vis);
-                    t.localScale = new Vector3(s, 1f, s);
+                    float vis = rastro.CalcularVisibilidadHuellaReal(i);
+                    bool activa = vis > 0.03f;
+                    Transform t = huellasReales[i];
+                    if (!t) continue;
+                    if (t.gameObject.activeSelf != activa) t.gameObject.SetActive(activa);
+                    if (activa)
+                    {
+                        algunaActiva = true;
+                        float s = Mathf.Lerp(0.45f, 1.0f, vis);
+                        t.localScale = new Vector3(s, 1f, s);
+                    }
                 }
-            }
 
-            for (int i = 0; i < huellasFalsas.Count; i++)
-            {
-                float vis = rastro.CalcularVisibilidadHuellaFalsa(i);
-                bool activa = vis > 0.03f;
-                Transform t = huellasFalsas[i];
-                if (!t) continue;
-                t.gameObject.SetActive(activa);
-                if (activa)
+                for (int i = 0; i < huellasFalsas.Count; i++)
                 {
-                    float s = Mathf.Lerp(0.55f, 1.0f, vis);
-                    t.localScale = new Vector3(s, 1f, s);
+                    float vis = rastro.CalcularVisibilidadHuellaFalsa(i);
+                    bool activa = vis > 0.03f;
+                    Transform t = huellasFalsas[i];
+                    if (!t) continue;
+                    if (t.gameObject.activeSelf != activa) t.gameObject.SetActive(activa);
+                    if (activa)
+                    {
+                        algunaActiva = true;
+                        float s = Mathf.Lerp(0.55f, 1.0f, vis);
+                        t.localScale = new Vector3(s, 1f, s);
+                    }
                 }
+                huellasActivasPrevias = algunaActiva;
             }
 
             if (trampaCamaraImpresa)
             {
                 bool mostrarTrampa = mostrarCubeta && (rastro.TieneReveladorEnLinea || rastro.TrampaDescubierta);
-                trampaCamaraImpresa.gameObject.SetActive(mostrarTrampa);
+                if (trampaCamaraImpresa.gameObject.activeSelf != mostrarTrampa)
+                    trampaCamaraImpresa.gameObject.SetActive(mostrarTrampa);
                 if (mostrarTrampa && rastro.TrampaDescubierta)
                 {
-                    tiempoTrampaAbatida = Mathf.Min(1f, tiempoTrampaAbatida + dt * 3.5f);
-                    // Al descubrir que era un cartón plano impreso, el cartón se cae de plano al suelo.
-                    trampaCamaraImpresa.localRotation = Quaternion.Euler(Mathf.SmoothStep(0f, 82f, tiempoTrampaAbatida), 0f, 0f);
+                    if (!trampaAbatidaCompleta || tiempoTrampaAbatida < 1f)
+                    {
+                        tiempoTrampaAbatida = Mathf.Min(1f, tiempoTrampaAbatida + dt * 3.5f);
+                        // Al descubrir que era un cartón plano impreso, el cartón se cae de plano al suelo.
+                        trampaCamaraImpresa.localRotation = Quaternion.Euler(Mathf.SmoothStep(0f, 82f, tiempoTrampaAbatida), 0f, 0f);
+                        trampaAbatidaCompleta = tiempoTrampaAbatida >= 1f;
+                    }
                 }
                 else if (mostrarTrampa)
                 {
-                    trampaCamaraImpresa.localRotation = Quaternion.identity;
+                    if (trampaAbatidaCompleta || tiempoTrampaAbatida > 0f)
+                    {
+                        trampaAbatidaCompleta = false;
+                        trampaCamaraImpresa.localRotation = Quaternion.identity;
+                    }
                 }
             }
         }

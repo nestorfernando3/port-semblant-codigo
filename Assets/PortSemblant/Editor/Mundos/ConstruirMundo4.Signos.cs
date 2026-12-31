@@ -605,16 +605,16 @@ namespace PortSemblant.Edicion.Mundos
             n.localPosition = posLocal;
 
             // Dos ménsulas y marco físico atornillados al muro de piedra (z = 0 hasta z = -0,22).
-            MaterialesBase.Caja("AnclajeMuroIzq", n, -ancho * 0.36f, 0f, -0.10f, 0.07f, alto * 0.72f, 0.22f, matHerraje, false);
-            MaterialesBase.Caja("AnclajeMuroDer", n, ancho * 0.36f, 0f, -0.10f, 0.07f, alto * 0.72f, 0.22f, matHerraje, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("AnclajeMuroIzq", n, -ancho * 0.36f, 0f, -0.10f, 0.07f, alto * 0.72f, 0.22f, matHerraje, false));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("AnclajeMuroDer", n, ancho * 0.36f, 0f, -0.10f, 0.07f, alto * 0.72f, 0.22f, matHerraje, false));
             MaterialesBase.Caja("TableroNombre", n, 0f, 0f, 0f, ancho + 0.08f, alto + 0.08f, 0.05f, matHerraje, false);
             QuadroConMaterial(n, "TextoPintadoBase", new Vector3(0f, 0f, 0.032f), Quaternion.Euler(0f, 180f, 0f),
                 ancho, alto, ObtenerMaterialTexturaMundo4(claveMatGris), proyectarSombra: false);
 
             // Marca de respaldo (corchetes de tinta laterales cuando está respaldado en el cuadro).
             Transform resp = MaterialesBase.Contenedor("RespaldoActivo", n);
-            MaterialesBase.Caja("ClavoRespaldoIzq", resp, -ancho * 0.54f, 0f, 0.04f, 0.07f, alto * 0.92f, 0.03f, m.Tinta, false);
-            MaterialesBase.Caja("ClavoRespaldoDer", resp, ancho * 0.54f, 0f, 0.04f, 0.07f, alto * 0.92f, 0.03f, m.Tinta, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("ClavoRespaldoIzq", resp, -ancho * 0.54f, 0f, 0.04f, 0.07f, alto * 0.92f, 0.03f, m.Tinta, false));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("ClavoRespaldoDer", resp, ancho * 0.54f, 0f, 0.04f, 0.07f, alto * 0.92f, 0.03f, m.Tinta, false));
             resp.gameObject.SetActive(false);
 
             // Capa pintada en acrílico denso (_SoloConColor = 1) cuando el signo queda rehecho.
@@ -635,7 +635,7 @@ namespace PortSemblant.Edicion.Mundos
 
             // Anillas superiores reales que agarran el travesaño / pescante de hierro situado en +alto*0,55.
             for (int i = -1; i <= 1; i++)
-                MaterialesBase.Caja("AnillaColgar_" + (i + 1), n, i * ancho * 0.34f, alto * 0.54f, -0.02f, 0.06f, 0.14f, 0.08f, m.Tinta, false);
+                OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("AnillaColgar_" + (i + 1), n, i * ancho * 0.34f, alto * 0.54f, -0.02f, 0.06f, 0.14f, 0.08f, m.Tinta, false));
 
             if (esTela)
             {
@@ -654,8 +654,8 @@ namespace PortSemblant.Edicion.Mundos
                 ancho, alto, ObtenerMaterialTexturaMundo4(claveMatGris), proyectarSombra: false);
 
             Transform resp = MaterialesBase.Contenedor("RespaldoActivo", n);
-            MaterialesBase.Caja("CorcheteIzq", resp, -ancho * 0.54f, 0f, 0.035f, 0.07f, alto * 0.92f, 0.03f, m.Tinta, false);
-            MaterialesBase.Caja("CorcheteDer", resp, ancho * 0.54f, 0f, 0.035f, 0.07f, alto * 0.92f, 0.03f, m.Tinta, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("CorcheteIzq", resp, -ancho * 0.54f, 0f, 0.035f, 0.07f, alto * 0.92f, 0.03f, m.Tinta, false));
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("CorcheteDer", resp, ancho * 0.54f, 0f, 0.035f, 0.07f, alto * 0.92f, 0.03f, m.Tinta, false));
             resp.gameObject.SetActive(false);
 
             Transform reh = MaterialesBase.Contenedor("NombreRehecho", n);

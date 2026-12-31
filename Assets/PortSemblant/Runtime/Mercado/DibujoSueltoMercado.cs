@@ -263,6 +263,7 @@ namespace PortSemblant.Mercado
             rotColgado = rotMundo;
             tamanoColgado = tamano;
             tiempoEstampado = 1f;
+            colgadoAsentado = false;
             atraccionCometaObjetivo = null;
 
             gameObject.SetActive(true);
@@ -433,10 +434,19 @@ namespace PortSemblant.Mercado
             AplicarPropiedadesPapel(0.20f, 0f, 0f, 0f, 1f, Color.clear);
         }
 
+        bool colgadoAsentado;
+
         void ActualizarColgado(float dt, bool reducir)
         {
             if (tiempoEstampado > 0f)
+            {
                 tiempoEstampado = Mathf.Max(0f, tiempoEstampado - dt * 2.4f);
+                colgadoAsentado = false;
+            }
+            else if (colgadoAsentado)
+            {
+                return;
+            }
 
             float golpe = reducir ? 0f : Mathf.Sin(tiempoEstampado * Mathf.PI) * 0.14f;
             transform.SetPositionAndRotation(posColgado, rotColgado);
@@ -445,6 +455,8 @@ namespace PortSemblant.Mercado
                 papelTransform.localScale = new Vector3(tamanoColgado.x * 1.24f * (1f + golpe), tamanoColgado.y * factorY * (1f + golpe), 1f);
 
             AplicarPropiedadesPapel(0f, 0f, 0f, tiempoEstampado, 1f, Color.clear);
+            if (tiempoEstampado <= 0f)
+                colgadoAsentado = true;
         }
 
         // ---- Forma y trazo discontinuo del pez cualquiera (distinto por silueta y vacío por dentro) ----
@@ -632,9 +644,30 @@ namespace PortSemblant.Mercado
             transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, giroZ);
         }
 
+        bool propiedadesPapelInicializadas;
+        float ultFoco, ultHalo, ultArrugado, ultEstampado, ultOpacidad;
+        Color ultTinte;
+
         void AplicarPropiedadesPapel(float foco, float halo, float arrugado, float estampado, float opacidad, Color tinte)
         {
             if (!rendererPapel) return;
+            if (propiedadesPapelInicializadas &&
+                Mathf.Abs(foco - ultFoco) < 0.0005f &&
+                Mathf.Abs(halo - ultHalo) < 0.0005f &&
+                Mathf.Abs(arrugado - ultArrugado) < 0.0005f &&
+                Mathf.Abs(estampado - ultEstampado) < 0.0005f &&
+                Mathf.Abs(opacidad - ultOpacidad) < 0.0005f &&
+                tinte == ultTinte)
+                return;
+
+            propiedadesPapelInicializadas = true;
+            ultFoco = foco;
+            ultHalo = halo;
+            ultArrugado = arrugado;
+            ultEstampado = estampado;
+            ultOpacidad = opacidad;
+            ultTinte = tinte;
+
             rendererPapel.GetPropertyBlock(bloquePapel);
             bloquePapel.SetFloat(IdFoco, foco);
             bloquePapel.SetFloat(IdHaloAlcance, halo);

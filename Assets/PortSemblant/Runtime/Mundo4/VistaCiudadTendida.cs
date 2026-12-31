@@ -119,6 +119,8 @@ namespace PortSemblant.Juego
             DesconectarGestor();
         }
 
+        float relojComprobacionHash;
+
         void Update()
         {
             if (Application.isPlaying)
@@ -126,11 +128,16 @@ namespace PortSemblant.Juego
                 if (!suscrito) IntentarConectarGestor();
                 if (gestor && gestor.Listo)
                 {
-                    int hash = CalcularHashEstado(gestor);
-                    if (hash != ultimoHashEstado)
+                    relojComprobacionHash -= Time.unscaledDeltaTime;
+                    if (relojComprobacionHash <= 0f)
                     {
-                        ultimoHashEstado = hash;
-                        ActualizarManchas(gestor);
+                        relojComprobacionHash = 0.25f;
+                        int hash = CalcularHashEstado(gestor);
+                        if (hash != ultimoHashEstado)
+                        {
+                            ultimoHashEstado = hash;
+                            ActualizarManchas(gestor);
+                        }
                     }
                 }
             }
@@ -394,12 +401,25 @@ namespace PortSemblant.Juego
         void DibujarCasasInstanciadas()
         {
             if (!matricesValidas || ultimaMatrizRaiz != transform.localToWorldMatrix)
+            {
                 ReconstruirMatrices();
+                AsegurarInstancing(materialesCasa);
+                AsegurarInstancing(materialesArbol);
+                AsegurarInstancing(materialesBarca);
+            }
 
             int capa = gameObject.layer;
             DibujarLoteInstanciado(mallaCasa, materialesCasa, matricesMundo, capa);
             DibujarLoteInstanciado(mallaArbol, materialesArbol, matricesArboles, capa);
             DibujarLoteInstanciado(mallaBarca, materialesBarca, matricesBarcas, capa);
+        }
+
+        static void AsegurarInstancing(Material[] materiales)
+        {
+            if (materiales == null) return;
+            for (int i = 0; i < materiales.Length; i++)
+                if (materiales[i] && !materiales[i].enableInstancing)
+                    materiales[i].enableInstancing = true;
         }
 
         static readonly Matrix4x4[] LoteInstanciadoBuffer = new Matrix4x4[1023];
@@ -416,7 +436,6 @@ namespace PortSemblant.Juego
             {
                 Material mat = materiales[s];
                 if (!mat) continue;
-                if (!mat.enableInstancing) mat.enableInstancing = true;
 
                 if (total <= maxLote)
                 {

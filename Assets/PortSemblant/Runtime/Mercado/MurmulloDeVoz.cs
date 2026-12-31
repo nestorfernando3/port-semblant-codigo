@@ -59,6 +59,8 @@ namespace PortSemblant.Mercado
             fuente.maxDistance = 9.5f;
             fuente.dopplerLevel = 0f;
             fuente.volume = 0f;
+            if (!hablando && nivelActual <= 0.001f)
+                enabled = false;
         }
 
         void OnEnable() => MezcladorDeVolumen.AlCambiarVolumenes += AplicarVolumen;
@@ -73,22 +75,33 @@ namespace PortSemblant.Mercado
         {
             hablando = activo;
             if (!fuente) return;
-            if (hablando && !fuente.isPlaying && fuente.clip)
+            if (hablando)
             {
-                fuente.time = (Mathf.Abs(semillaVoz * 73) % 100) * 0.01f * Mathf.Max(0.1f, fuente.clip.length - 0.1f);
-                fuente.Play();
+                if (!enabled) enabled = true;
+                if (!fuente.isPlaying && fuente.clip)
+                {
+                    fuente.time = (Mathf.Abs(semillaVoz * 73) % 100) * 0.01f * Mathf.Max(0.1f, fuente.clip.length - 0.1f);
+                    fuente.Play();
+                }
             }
         }
 
         void Update()
         {
-            if (!fuente) return;
+            if (!fuente)
+            {
+                enabled = false;
+                return;
+            }
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             float obj = hablando ? 1f : 0f;
             nivelActual = Mathf.MoveTowards(nivelActual, obj, dt * (hablando ? 5.5f : 4.2f));
             AplicarVolumen();
-            if (!hablando && nivelActual <= 0.001f && fuente.isPlaying)
-                fuente.Stop();
+            if (!hablando && nivelActual <= 0.001f)
+            {
+                if (fuente.isPlaying) fuente.Stop();
+                enabled = false;
+            }
         }
 
         void AplicarVolumen()

@@ -396,6 +396,7 @@ namespace PortSemblant.Mundos
         void Update()
         {
             if (!Application.isPlaying) return;
+            if (!camaraAcercadaActiva && estado != EstadoEscenaCasa.EnCurso) return;
             if (EstaPausadaPorMenu()) return;
 
             if (camaraAcercadaActiva)

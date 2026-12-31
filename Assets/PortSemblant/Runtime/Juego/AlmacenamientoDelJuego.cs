@@ -26,6 +26,48 @@ namespace PortSemblant.Juego
         /// <summary>Carpeta activa usada por <see cref="ProgresoDePartida"/> y <see cref="PortSemblant.Marco.AlmacenDeOpciones"/>.</summary>
         public static string CarpetaActiva => EstaAislado ? carpetaTemporal : CarpetaReal;
 
+        const string IdentificadorActual = "com.portsemblant.juego";
+        const string IdentificadorDeLaPrimeraEntrega = "com.portsemblant.piloto40b";
+        const string ArchivoDeProgreso = "progreso-port-semblant.json";
+        static readonly string[] ArchivosDeQuienJuega =
+        {
+            "primer-cuadro-port-semblant.jpg", "opciones-port-semblant.json", ArchivoDeProgreso,
+        };
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void RecuperarPartidaDeLaPrimeraEntrega()
+        {
+            if (Application.isEditor) return;
+            string real = NormalizarRuta(CarpetaReal);
+            if (Path.GetFileName(real) != IdentificadorActual) return;
+            RecuperarPartidaAnterior(Path.Combine(Path.GetDirectoryName(real) ?? string.Empty, IdentificadorDeLaPrimeraEntrega), real);
+        }
+
+        /// <summary>
+        /// La entrega 1.0.0 guardaba en otra carpeta. Si aquí todavía no hay partida, copia la suya.
+        /// Nunca sobrescribe ni borra: cada archivo que ya exista en <paramref name="destino"/> se conserva.
+        /// </summary>
+        public static bool RecuperarPartidaAnterior(string origen, string destino)
+        {
+            try
+            {
+                if (!File.Exists(Path.Combine(origen, ArchivoDeProgreso))) return false;
+                if (File.Exists(Path.Combine(destino, ArchivoDeProgreso))) return false;
+                Directory.CreateDirectory(destino);
+                foreach (string nombre in ArchivosDeQuienJuega)
+                {
+                    string desde = Path.Combine(origen, nombre), hasta = Path.Combine(destino, nombre);
+                    if (File.Exists(desde) && !File.Exists(hasta)) File.Copy(desde, hasta);
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Port-Semblant] No se pudo recuperar la partida anterior: " + e.Message);
+                return false;
+            }
+        }
+
         /// <summary>Fija una carpeta temporal ya elegida como punto único de guardado.</summary>
         public static string FijarCarpetaTemporal(string rutaCarpeta)
         {

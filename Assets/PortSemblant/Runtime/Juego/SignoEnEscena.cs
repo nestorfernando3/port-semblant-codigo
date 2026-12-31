@@ -237,6 +237,18 @@ namespace PortSemblant.Juego
             candidatosDudar = cands ?? Array.Empty<CandidatoDudarEnEscena>();
         }
 
+        static readonly int IdImpreso = Shader.PropertyToID("_Impreso");
+        static readonly int IdOpacidad = Shader.PropertyToID("_Opacidad");
+        static readonly int IdPulso = Shader.PropertyToID("_Pulso");
+        static readonly int IdFiloPapel = Shader.PropertyToID("_FiloPapel");
+        static readonly int IdPruebaZ = Shader.PropertyToID("_PruebaZ");
+        static readonly List<Renderer> bufferRenderersSigno = new(16);
+        static Material materialLineaTenueCompartido;
+
+        readonly Vector3[] bufferExtremoAbierto = new Vector3[20];
+        bool latidoActivoPrevio;
+        int frameUltimoExtremoAbierto = -1;
+
         /// <summary>Hace latir el propio letrero impreso al compás de la melodía cuando el vínculo es débil.</summary>
         public void FijarLatidoAviso(bool activo, float pulso)
         {
@@ -244,9 +256,14 @@ namespace PortSemblant.Juego
             if (!letreroImpreso) return;
             if (!activo || OpcionesDelJuego.ReducirMovimiento)
             {
-                letreroImpreso.localScale = escalaInicialLetrero;
+                if (latidoActivoPrevio)
+                {
+                    letreroImpreso.localScale = escalaInicialLetrero;
+                    latidoActivoPrevio = false;
+                }
                 return;
             }
+            latidoActivoPrevio = true;
             float latido = 1f + pulso * 0.055f;
             letreroImpreso.localScale = new Vector3(
                 escalaInicialLetrero.x * latido,
@@ -267,12 +284,15 @@ namespace PortSemblant.Juego
                         if (fo?.visual) fo.visual.SetActive(false);
             }
             RestablecerVisualesDeVerbos();
+            if (!extremoAbiertoActivo) enabled = false;
         }
 
         void Update()
         {
             if (extremoAbiertoActivo)
                 ActualizarLineaExtremoAbierto();
+            else
+                enabled = false;
         }
 
         public PuntoDeElemento BuscarPunto(string idElemento)
@@ -516,19 +536,22 @@ namespace PortSemblant.Juego
         public void MostrarExtremoAbierto(Vector3 origenMundo, Vector3 puntaMundo, bool debil, float pulso)
         {
             extremoAbiertoActivo = true;
+            if (!enabled) enabled = true;
             origenExtremoMundo = origenMundo;
             puntaExtremoMundo = puntaMundo;
             extremoDebil = debil;
             extremoPulso = pulso;
             AsegurarLineaExtremoAbierto();
-            lineaExtremoAbierto.enabled = true;
+            if (!lineaExtremoAbierto.enabled) lineaExtremoAbierto.enabled = true;
             ActualizarLineaExtremoAbierto();
         }
 
         public void OcultarExtremoAbierto()
         {
             extremoAbiertoActivo = false;
-            if (lineaExtremoAbierto) lineaExtremoAbierto.enabled = false;
+            frameUltimoExtremoAbierto = -1;
+            if (lineaExtremoAbierto && lineaExtremoAbierto.enabled) lineaExtremoAbierto.enabled = false;
+            if (enabled) enabled = false;
         }
 
         /// <summary>Dudar: quienes podrían tomar el signo miran el extremo abierto desde su lado antes de decidir.</summary>
@@ -694,45 +717,53 @@ namespace PortSemblant.Juego
             lineaExtremoAbierto.numCapVertices = 4;
             lineaExtremoAbierto.textureMode = LineTextureMode.Stretch;
             matExtremoAbierto = new Material(s) { hideFlags = HideFlags.DontSave };
-            matExtremoAbierto.SetFloat("_PruebaZ", (float)UnityEngine.Rendering.CompareFunction.Always);
+            matExtremoAbierto.SetFloat(IdPruebaZ, (float)UnityEngine.Rendering.CompareFunction.Always);
+            matExtremoAbierto.SetFloat(IdOpacidad, 0.96f);
+            matExtremoAbierto.SetFloat(IdFiloPapel, 1f);
             lineaExtremoAbierto.sharedMaterial = matExtremoAbierto;
+            lineaExtremoAbierto.positionCount = bufferExtremoAbierto.Length;
         }
 
         void ActualizarLineaExtremoAbierto()
         {
             if (!lineaExtremoAbierto) return;
+            int frame = Time.frameCount;
+            if (Application.isPlaying && frameUltimoExtremoAbierto == frame) return;
+            frameUltimoExtremoAbierto = frame;
+
             lineaExtremoAbierto.widthMultiplier = extremoDebil ? 0.076f : 0.064f;
             if (matExtremoAbierto)
             {
-                matExtremoAbierto.SetFloat("_Impreso", extremoDebil ? 1f : 0f);
-                matExtremoAbierto.SetFloat("_Opacidad", 0.96f);
-                matExtremoAbierto.SetFloat("_Pulso", extremoPulso);
-                matExtremoAbierto.SetFloat("_FiloPapel", 1f);
+                matExtremoAbierto.SetFloat(IdImpreso, extremoDebil ? 1f : 0f);
+                matExtremoAbierto.SetFloat(IdPulso, extremoPulso);
             }
 
             const int seg = 20;
-            lineaExtremoAbierto.positionCount = seg;
+            if (lineaExtremoAbierto.positionCount != seg) lineaExtremoAbierto.positionCount = seg;
             float t = Time.time;
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             float escalaOnda = reducir ? 0.12f : 1f;
             Vector3 lateral = transform.right;
+            const float invSeg = 1f / (seg - 1);
             for (int i = 0; i < seg; i++)
             {
-                float u = (float)i / (seg - 1);
+                float u = i * invSeg;
                 Vector3 p = Vector3.Lerp(origenExtremoMundo, puntaExtremoMundo, u);
                 // El extremo libre ondea suavemente en el aire: crece hacia la punta (calmado al reducir movimiento).
                 float onda = u * u * escalaOnda;
                 p += Vector3.up * (Mathf.Sin(t * 2.6f - u * 4.2f) * 0.14f * onda);
                 p += lateral * (Mathf.Cos(t * 1.9f - u * 3.5f) * 0.11f * onda);
-                lineaExtremoAbierto.SetPosition(i, p);
+                bufferExtremoAbierto[i] = p;
             }
+            lineaExtremoAbierto.SetPositions(bufferExtremoAbierto);
         }
 
         static bool TieneRendererActivo(Transform raiz)
         {
-            Renderer[] rs = raiz.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < rs.Length; i++)
-                if (rs[i] && rs[i].enabled && rs[i].gameObject.activeInHierarchy)
+            bufferRenderersSigno.Clear();
+            raiz.GetComponentsInChildren(true, bufferRenderersSigno);
+            for (int i = 0; i < bufferRenderersSigno.Count; i++)
+                if (bufferRenderersSigno[i] && bufferRenderersSigno[i].enabled && bufferRenderersSigno[i].gameObject.activeInHierarchy)
                     return true;
             return false;
         }
@@ -740,10 +771,23 @@ namespace PortSemblant.Juego
         static void AsegurarRenderersActivos(Transform raiz)
         {
             if (!raiz) return;
-            raiz.gameObject.SetActive(true);
-            Renderer[] rs = raiz.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < rs.Length; i++)
-                if (rs[i]) rs[i].enabled = true;
+            if (!raiz.gameObject.activeSelf) raiz.gameObject.SetActive(true);
+            bufferRenderersSigno.Clear();
+            raiz.GetComponentsInChildren(true, bufferRenderersSigno);
+            for (int i = 0; i < bufferRenderersSigno.Count; i++)
+                if (bufferRenderersSigno[i] && !bufferRenderersSigno[i].enabled) bufferRenderersSigno[i].enabled = true;
+            bufferRenderersSigno.Clear();
+        }
+
+        static Material ObtenerMaterialLineaTenue(Shader s)
+        {
+            if (materialLineaTenueCompartido) return materialLineaTenueCompartido;
+            materialLineaTenueCompartido = new Material(s) { hideFlags = HideFlags.DontSave };
+            materialLineaTenueCompartido.SetFloat(IdImpreso, 0f);
+            materialLineaTenueCompartido.SetFloat(IdOpacidad, 0.36f);
+            materialLineaTenueCompartido.SetFloat(IdFiloPapel, 0f);
+            materialLineaTenueCompartido.SetFloat(IdPruebaZ, (float)UnityEngine.Rendering.CompareFunction.LessEqual);
+            return materialLineaTenueCompartido;
         }
 
         void CrearLineasTenues(IReadOnlyList<(string Primero, string Segundo)> vinculos)
@@ -751,6 +795,7 @@ namespace PortSemblant.Juego
             if (vinculos == null || vinculos.Count == 0) return;
             Shader s = Shader.Find("PortSemblant/LineaDeVinculo");
             if (!s) return;
+            Material matCompartido = ObtenerMaterialLineaTenue(s);
 
             for (int i = 0; i < vinculos.Count; i++)
             {
@@ -768,13 +813,7 @@ namespace PortSemblant.Juego
                 lr.numCornerVertices = 4;
                 lr.textureMode = LineTextureMode.Stretch;
                 lr.widthMultiplier = 0.036f;
-
-                var mat = new Material(s) { hideFlags = HideFlags.DontSave };
-                mat.SetFloat("_Impreso", 0f);
-                mat.SetFloat("_Opacidad", 0.36f);
-                mat.SetFloat("_FiloPapel", 0f);
-                mat.SetFloat("_PruebaZ", (float)UnityEngine.Rendering.CompareFunction.LessEqual);
-                lr.sharedMaterial = mat;
+                lr.sharedMaterial = matCompartido;
 
                 const int seg = 18;
                 lr.positionCount = seg;
@@ -797,7 +836,8 @@ namespace PortSemblant.Juego
             for (int i = 0; i < lineasTenues.Count; i++)
             {
                 if (!lineasTenues[i]) continue;
-                if (lineasTenues[i].sharedMaterial) Destroy(lineasTenues[i].sharedMaterial);
+                Material m = lineasTenues[i].sharedMaterial;
+                if (m && m != materialLineaTenueCompartido) Destroy(m);
                 Destroy(lineasTenues[i].gameObject);
             }
             lineasTenues.Clear();

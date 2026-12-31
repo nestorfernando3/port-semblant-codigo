@@ -30,6 +30,11 @@ namespace PortSemblant.Sonido
         SignoEnEscena signoEnEscena;
         bool enCambioDeVariante;
         bool enRelecturaDiferida;
+        bool estadoIdleSincronizado;
+        float ultimoTiempoSincronizado = -1f;
+        float ultimaEscalaVoces = -1f;
+        bool trazoDetenido = true;
+        float ultimoVolTrazo = -1f;
 
         public SonidoSimulacro Simulacro => simulacro;
         public EnlaceZona[] Enlaces => enlaces;
@@ -42,6 +47,8 @@ namespace PortSemblant.Sonido
         public void PrepararRelecturaDiferida()
         {
             enRelecturaDiferida = true;
+            estadoIdleSincronizado = false;
+            ultimoTiempoSincronizado = -1f;
             if (simulacro) simulacro.Detener();
         }
 
@@ -58,6 +65,10 @@ namespace PortSemblant.Sonido
             clipRuptura = ruptura;
             clipTrazo = trazo;
             enlaces = pares ?? Array.Empty<EnlaceZona>();
+            estadoIdleSincronizado = false;
+            ultimoTiempoSincronizado = -1f;
+            trazoDetenido = false;
+            ultimoVolTrazo = -1f;
             ConfigurarFuenteTrazo();
             Suscribir(true);
             Sincronizar();
@@ -72,6 +83,9 @@ namespace PortSemblant.Sonido
         void OnEnable()
         {
             if (!signoEnEscena) signoEnEscena = GetComponentInParent<SignoEnEscena>();
+            estadoIdleSincronizado = false;
+            ultimoTiempoSincronizado = -1f;
+            ultimoVolTrazo = -1f;
             ConfigurarFuenteTrazo();
             Suscribir(true);
             Sincronizar();
@@ -81,9 +95,13 @@ namespace PortSemblant.Sonido
         {
             Suscribir(false);
             if (fuenteTrazo && fuenteTrazo.isPlaying) fuenteTrazo.Stop();
+            trazoDetenido = true;
+            ultimoVolTrazo = 0f;
             zonaActual = null;
             enCambioDeVariante = false;
             enRelecturaDiferida = false;
+            estadoIdleSincronizado = false;
+            ultimoTiempoSincronizado = -1f;
         }
 
         void Update() => Sincronizar();
@@ -92,8 +110,13 @@ namespace PortSemblant.Sonido
         public void Sincronizar()
         {
             ZonaDeColor activa = BuscarZonaActiva();
+            if (activa == null && zonaActual == null && !enRelecturaDiferida && estadoIdleSincronizado)
+                return;
+
             if (activa != zonaActual)
             {
+                estadoIdleSincronizado = false;
+                ultimoTiempoSincronizado = -1f;
                 ZonaDeColor previa = zonaActual;
                 bool eraOtraActiva = previa != null && activa != null;
                 zonaActual = activa;
@@ -133,13 +156,27 @@ namespace PortSemblant.Sonido
                 {
                     enRelecturaDiferida = false;
                     VolverASimulacro();
+                    estadoIdleSincronizado = true;
                     return;
                 }
                 ApagarVivos(null);
+                if (!enRelecturaDiferida) estadoIdleSincronizado = true;
                 return;
             }
 
             float t = zonaActual.Tiempo;
+            float escalaVoces = MezcladorDeVolumen.Voces;
+            if (Mathf.Approximately(t, ultimoTiempoSincronizado)
+                && Mathf.Approximately(escalaVoces, ultimaEscalaVoces)
+                && trazoDetenido
+                && (!simulacro || simulacro.EstaApagado))
+            {
+                return;
+            }
+
+            ultimoTiempoSincronizado = t;
+            ultimaEscalaVoces = escalaVoces;
+
             float dur = Mathf.Max(0.1f, zonaActual.Duracion);
             float sec = Mathf.Max(0.1f, zonaActual.Secado);
 
@@ -154,7 +191,7 @@ namespace PortSemblant.Sonido
                     simulacro.AplicarRuptura(t, dur, sec);
                 }
             }
-            ActualizarTrazo(t, dur);
+            ActualizarTrazo(t, dur, escalaVoces);
 
             float presencia = CalcularPresenciaViva(t, dur, sec);
             for (int i = 0; i < enlaces.Length; i++)
@@ -167,6 +204,8 @@ namespace PortSemblant.Sonido
         void AlComenzarZona(ZonaDeColor z)
         {
             if (zonaActual == z) return;
+            estadoIdleSincronizado = false;
+            ultimoTiempoSincronizado = -1f;
             bool eraOtraActiva = zonaActual != null;
             zonaActual = z;
             enCambioDeVariante = eraOtraActiva || enRelecturaDiferida || (simulacro && simulacro.EstaApagado);
@@ -186,6 +225,8 @@ namespace PortSemblant.Sonido
         void AlRetirarZona(ZonaDeColor z)
         {
             if (zonaActual != z) return;
+            estadoIdleSincronizado = false;
+            ultimoTiempoSincronizado = -1f;
             if (EsRelecturaDiferida(z)) enRelecturaDiferida = true;
             Sincronizar();
         }
@@ -194,6 +235,8 @@ namespace PortSemblant.Sonido
         {
             bool estabaDiferida = enRelecturaDiferida;
             enRelecturaDiferida = false;
+            estadoIdleSincronizado = false;
+            ultimoTiempoSincronizado = -1f;
             Sincronizar();
             if (estabaDiferida && !zonaActual)
                 VolverASimulacro();
@@ -210,6 +253,8 @@ namespace PortSemblant.Sonido
         void MantenerSilencioEnRelectura()
         {
             if (fuenteTrazo && fuenteTrazo.isPlaying) fuenteTrazo.Stop();
+            trazoDetenido = true;
+            ultimoVolTrazo = 0f;
             ApagarVivos(null);
             if (simulacro && (!simulacro.EstaApagado || simulacro.VolumenActual > 0f))
                 simulacro.Detener();
@@ -222,7 +267,10 @@ namespace PortSemblant.Sonido
                 MemoriaSonido.AsegurarCargado(clipTrazo);
                 fuenteTrazo.clip = clipTrazo;
                 fuenteTrazo.time = Mathf.Clamp(z.Tiempo, 0f, Mathf.Max(0f, clipTrazo.length - 0.02f));
-                fuenteTrazo.volume = volumenTrazo * MezcladorDeVolumen.Voces;
+                float v = volumenTrazo * MezcladorDeVolumen.Voces;
+                fuenteTrazo.volume = v;
+                ultimoVolTrazo = v;
+                trazoDetenido = false;
                 fuenteTrazo.Play();
             }
         }
@@ -242,7 +290,10 @@ namespace PortSemblant.Sonido
                     MemoriaSonido.AsegurarCargado(clipTrazo);
                     fuenteTrazo.clip = clipTrazo;
                     fuenteTrazo.time = Mathf.Clamp(z.Tiempo, 0f, Mathf.Max(0f, clipTrazo.length - 0.02f));
-                    fuenteTrazo.volume = volumenTrazo * MezcladorDeVolumen.Voces;
+                    float v = volumenTrazo * MezcladorDeVolumen.Voces;
+                    fuenteTrazo.volume = v;
+                    ultimoVolTrazo = v;
+                    trazoDetenido = false;
                     fuenteTrazo.Play();
                 }
             }
@@ -251,22 +302,34 @@ namespace PortSemblant.Sonido
         void VolverASimulacro()
         {
             if (fuenteTrazo && fuenteTrazo.isPlaying) fuenteTrazo.Stop();
+            trazoDetenido = true;
+            ultimoVolTrazo = 0f;
             ApagarVivos(null);
             if (simulacro) simulacro.Restaurar();
         }
 
-        void ActualizarTrazo(float t, float dur)
+        void ActualizarTrazo(float t, float dur, float escalaVoces)
         {
-            if (!fuenteTrazo) return;
+            if (!fuenteTrazo) { trazoDetenido = true; return; }
             float fin = dur + 0.6f;
             if (t >= fin)
             {
-                fuenteTrazo.volume = 0f;
-                if (fuenteTrazo.isPlaying) fuenteTrazo.Stop();
+                if (!trazoDetenido)
+                {
+                    fuenteTrazo.volume = 0f;
+                    if (fuenteTrazo.isPlaying) fuenteTrazo.Stop();
+                    ultimoVolTrazo = 0f;
+                    trazoDetenido = true;
+                }
                 return;
             }
             float salida = t > dur - 0.8f ? 1f - Mathf.SmoothStep(0f, 1f, (t - (dur - 0.8f)) / 1.4f) : 1f;
-            fuenteTrazo.volume = volumenTrazo * salida * MezcladorDeVolumen.Voces;
+            float vol = volumenTrazo * salida * escalaVoces;
+            if (Mathf.Abs(vol - ultimoVolTrazo) > 0.0001f)
+            {
+                fuenteTrazo.volume = vol;
+                ultimoVolTrazo = vol;
+            }
         }
 
         void ApagarVivos(ZonaDeColor excepto)

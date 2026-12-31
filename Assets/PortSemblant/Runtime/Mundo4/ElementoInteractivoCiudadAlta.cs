@@ -85,20 +85,34 @@ namespace PortSemblant.Mundo4
             {
                 animacionCaida = 1f;
                 AplicarCaidaCartel(1f);
+                enabled = false;
             }
             else
             {
                 animacionCaida = 0.01f;
+                enabled = true;
             }
         }
 
+        void Awake() => enabled = false;
+
         void Update()
         {
-            if (tipo != TipoElementoInteractivoCiudadAlta.CartelEstorbo || !despejadoOTocado) return;
-            if (animacionCaida >= 1f) return;
+            if (tipo != TipoElementoInteractivoCiudadAlta.CartelEstorbo || !despejadoOTocado)
+            {
+                enabled = false;
+                return;
+            }
+            if (animacionCaida >= 1f)
+            {
+                enabled = false;
+                return;
+            }
 
             animacionCaida = Mathf.MoveTowards(animacionCaida, 1f, Time.deltaTime * 2.4f);
             AplicarCaidaCartel(animacionCaida);
+            if (animacionCaida >= 1f)
+                enabled = false;
         }
 
         void AplicarCaidaCartel(float t)

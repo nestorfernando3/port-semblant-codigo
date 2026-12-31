@@ -15,6 +15,28 @@ namespace PortSemblant.Comun
     /// </summary>
     public abstract class JuegoDeBarrioBase : MonoBehaviour, IJuegoDeBarrio
     {
+        static readonly List<JuegoDeBarrioBase> instancias = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ReiniciarInstancias() => instancias.Clear();
+
+        public static IJuegoDeBarrio BuscarInstanciaPorMundo(string idMundo)
+        {
+            if (string.IsNullOrWhiteSpace(idMundo)) return null;
+            for (int i = instancias.Count - 1; i >= 0; i--)
+            {
+                JuegoDeBarrioBase inst = instancias[i];
+                if (!inst)
+                {
+                    instancias.RemoveAt(i);
+                    continue;
+                }
+                if (inst.isActiveAndEnabled && string.Equals(inst.IdMundo, idMundo, StringComparison.Ordinal))
+                    return inst;
+            }
+            return null;
+        }
+
         float tiempoSinAvanceLocal;
 
         protected ContextoDeBarrio Contexto { get; private set; }
@@ -59,10 +81,16 @@ namespace PortSemblant.Comun
         public event Action<SignoEnEscena, ResultadoDeSoltar> AlRehacerSignoEnBarrio;
         public event Action<string> AlEmitirEscenaDeError;
 
+        protected virtual void OnEnable()
+        {
+            if (!instancias.Contains(this)) instancias.Add(this);
+        }
+
         protected virtual void Start()
         {
+            if (!instancias.Contains(this)) instancias.Add(this);
             if (Activo) return;
-            GestorDeMundo gestor = FindAnyObjectByType<GestorDeMundo>();
+            GestorDeMundo gestor = GestorDeMundo.Instancia ? GestorDeMundo.Instancia : FindAnyObjectByType<GestorDeMundo>();
             if (gestor && gestor.Listo && gestor.MundoActivo &&
                 string.Equals(gestor.MundoActivo.idMundo, IdMundo, StringComparison.Ordinal))
             {
@@ -72,7 +100,13 @@ namespace PortSemblant.Comun
 
         protected virtual void OnDisable()
         {
+            instancias.Remove(this);
             if (Activo) DesactivarEnMundo();
+        }
+
+        protected virtual void OnDestroy()
+        {
+            instancias.Remove(this);
         }
 
         public void ActivarEnMundo(ContextoDeBarrio contexto)
@@ -140,11 +174,18 @@ namespace PortSemblant.Comun
 
             if (Contexto?.AyudaProgresiva)
             {
-                ContextoDeAyudaDeBarrio ctxAyuda = ResolverContextoDeAyuda();
-                Contexto.AyudaProgresiva.Actualizar(dt, bloqueado, ctxAyuda, Contexto.CamaraEscena);
+                if (Contexto.AyudaProgresiva.NecesitaContexto(bloqueado))
+                {
+                    ContextoDeAyudaDeBarrio ctxAyuda = ResolverContextoDeAyuda();
+                    Contexto.AyudaProgresiva.Actualizar(dt, bloqueado, ctxAyuda, Contexto.CamaraEscena);
+                }
+                else
+                {
+                    Contexto.AyudaProgresiva.ActualizarSinContexto(dt, bloqueado);
+                }
             }
 
-            if (Contexto?.Globos)
+            if (Contexto?.Globos && Contexto.Globos.Activo)
             {
                 RectTransform rectTarjeta = Contexto.Gestor && Contexto.Gestor.TarjetaObjetivo && Contexto.Gestor.TarjetaObjetivo.Visible
                     ? Contexto.Gestor.TarjetaObjetivo.RectTarjeta

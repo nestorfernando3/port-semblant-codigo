@@ -175,6 +175,8 @@ namespace PortSemblant.Azoteas
             Desconectar();
         }
 
+        bool estabaEnMercado = true;
+
         void Update()
         {
             if (!IntentarConectar()) return;
@@ -183,12 +185,17 @@ namespace PortSemblant.Azoteas
             bool enMercado = gestor.MundoActivo != null && gestor.MundoActivo.idMundo == "mundo-1";
             if (!enMercado)
             {
-                if (globo) globo.Ocultar();
-                if (vistazo) vistazo.OcultarTodos();
-                for (int i = 0; i < conversaciones.Count; i++)
-                    conversaciones[i]?.SilenciarMurmullos();
+                if (estabaEnMercado)
+                {
+                    estabaEnMercado = false;
+                    if (globo) globo.Ocultar();
+                    if (vistazo) vistazo.OcultarTodos();
+                    for (int i = 0; i < conversaciones.Count; i++)
+                        conversaciones[i]?.SilenciarMurmullos();
+                }
                 return;
             }
+            estabaEnMercado = true;
 
             SincronizarSemillaYProgresoSiCambio();
             vistazo.ActualizarVisualesEscondites(mercado, dt);

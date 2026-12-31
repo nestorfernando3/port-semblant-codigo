@@ -138,6 +138,23 @@ namespace PortSemblant.Silueta
         public const float PausaAlApartarPorDefecto = 4.0f;
         public const float DistanciaBordeActuar = 0.35f;
 
+        static readonly LadoDeMarco[] TodosLosLados =
+        {
+            LadoDeMarco.Izquierdo,
+            LadoDeMarco.Derecho,
+            LadoDeMarco.Superior,
+            LadoDeMarco.Inferior,
+        };
+
+        static string EtiquetaLado(LadoDeMarco lado) => lado switch
+        {
+            LadoDeMarco.Izquierdo => "Izquierdo",
+            LadoDeMarco.Derecho => "Derecho",
+            LadoDeMarco.Superior => "Superior",
+            LadoDeMarco.Inferior => "Inferior",
+            _ => "Derecho",
+        };
+
         RectMarcoCalle marcoObjetivo = new(Vector3.zero, 4.5f, 3.2f);
         bool tieneMarco;
         LadoDeMarco ladoActual = LadoDeMarco.Derecho;
@@ -348,7 +365,7 @@ namespace PortSemblant.Silueta
                     TipoEventoSonidoSilueta.RecorteMarco,
                     puntoActualizado,
                     intensidad: 1f,
-                    etiqueta: ladoActual.ToString(),
+                    etiqueta: EtiquetaLado(ladoActual),
                     movimientoReducido: movimientoReducido));
             }
 
@@ -360,17 +377,16 @@ namespace PortSemblant.Silueta
         {
             LadoDeMarco mejor = LadoDeMarco.Derecho;
             float menorSq = float.PositiveInfinity;
-            LadoDeMarco[] lados = { LadoDeMarco.Izquierdo, LadoDeMarco.Derecho, LadoDeMarco.Superior, LadoDeMarco.Inferior };
-            for (int i = 0; i < lados.Length; i++)
+            for (int i = 0; i < TodosLosLados.Length; i++)
             {
-                Vector3 p = marco.PuntoDeBorde(lados[i]);
+                Vector3 p = marco.PuntoDeBorde(TodosLosLados[i]);
                 Vector3 d = p - posicion;
                 d.y = 0f;
                 float sq = d.sqrMagnitude;
                 if (sq < menorSq)
                 {
                     menorSq = sq;
-                    mejor = lados[i];
+                    mejor = TodosLosLados[i];
                 }
             }
             return mejor;

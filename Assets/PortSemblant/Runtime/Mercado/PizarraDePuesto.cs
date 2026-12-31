@@ -17,6 +17,7 @@ namespace PortSemblant.Mercado
         [SerializeField] float anguloAbierta = 0f;
 
         CosaTirable tirable;
+        JuegoDelMercado juegoCache;
         bool volteada;
         float progresoGiro;
         float relojRebote;
@@ -41,6 +42,7 @@ namespace PortSemblant.Mercado
             if (tirable)
                 tirable.AlTirarPersonalizado = AlTirarDePizarra;
             AplicarRotacion(volteada ? anguloAbierta : anguloCerrada);
+            enabled = false;
         }
 
         public void Restaurar(bool estaVolteada)
@@ -49,6 +51,7 @@ namespace PortSemblant.Mercado
             progresoGiro = estaVolteada ? 1f : 0f;
             relojRebote = 0f;
             AplicarRotacion(estaVolteada ? anguloAbierta : anguloCerrada);
+            enabled = false;
         }
 
         bool AlTirarDePizarra(CosaTirable cosa, Vector3 origenFigura)
@@ -59,11 +62,13 @@ namespace PortSemblant.Mercado
                 progresoGiro = 0f;
             else
                 relojRebote = 0.55f;
+            enabled = true;
 
             // Aplica un pulso de muelle suave y el sonido de madera al voltear.
             Vector3 dir = (cosa.PuntoAnclaMundo - origenFigura).normalized;
-            AudioSource sfx = FindAnyObjectByType<JuegoDelMercado>()?.FuenteSfx;
-            BancoSonidoMercado banco = FindAnyObjectByType<JuegoDelMercado>()?.BancoSonido;
+            if (!juegoCache) juegoCache = FindAnyObjectByType<JuegoDelMercado>();
+            AudioSource sfx = juegoCache ? juegoCache.FuenteSfx : null;
+            BancoSonidoMercado banco = juegoCache ? juegoCache.BancoSonido : null;
             cosa.AplicarImpulsoDeFamilia(dir, sfx, banco, reproducirSonido: true);
 
             if (primeraVez)
@@ -73,7 +78,11 @@ namespace PortSemblant.Mercado
 
         void Update()
         {
-            if (!pivoteTablero) return;
+            if (!pivoteTablero)
+            {
+                enabled = false;
+                return;
+            }
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
 
@@ -90,6 +99,10 @@ namespace PortSemblant.Mercado
                 relojRebote = Mathf.Max(0f, relojRebote - dt);
                 float osc = reducir ? 0f : Mathf.Sin(relojRebote * 26f) * 9f * (relojRebote / 0.55f);
                 AplicarRotacion(anguloAbierta + osc);
+            }
+            else
+            {
+                enabled = false;
             }
         }
 

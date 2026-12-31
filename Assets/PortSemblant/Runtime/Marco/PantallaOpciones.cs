@@ -32,6 +32,13 @@ namespace PortSemblant.Marco
             public UnityEngine.UI.Text TextoMando;
         }
 
+        static readonly LimiteFotogramas[] OrdenLimiteFotogramas =
+        {
+            LimiteFotogramas.Treinta,
+            LimiteFotogramas.Sesenta,
+            LimiteFotogramas.Pantalla,
+        };
+
         readonly GameObject raiz;
         readonly UnityEngine.UI.Image hoja;
         readonly Action alVolver;
@@ -45,10 +52,10 @@ namespace PortSemblant.Marco
         UnityEngine.UI.ScrollRect scrollGeneral;
         RectTransform viewportGeneral;
         RectTransform contenidoGeneral;
-        UnityEngine.UI.Button btnIdioma, btnTrazar, btnGuia, btnTarjetaObjetivo, btnAyudaMercado, btnSensibilidad, btnInvertir, btnReducir, btnManchaUnToque, btnLetra, btnContraste, btnPantalla, btnResolucion, btnAbrirBarrios;
+        UnityEngine.UI.Button btnIdioma, btnTrazar, btnGuia, btnTarjetaObjetivo, btnAyudaMercado, btnSensibilidad, btnInvertir, btnReducir, btnManchaUnToque, btnLetra, btnContraste, btnPantalla, btnResolucion, btnLimiteFotogramas, btnAbrirBarrios;
         UnityEngine.UI.Text lblSensibilidad, valSensibilidad, lblInvertir, valInvertir;
         UnityEngine.UI.Text lblIdioma, valIdioma, lblTrazar, valTrazar, lblGuia, valGuia, lblTarjetaObjetivo, valTarjetaObjetivo, lblAyudaMercado, valAyudaMercado, lblReducir, valReducir, lblManchaUnToque, valManchaUnToque;
-        UnityEngine.UI.Text lblLetra, valLetra, lblContraste, valContraste, lblPantalla, valPantalla, lblResolucion, valResolucion, lblAbrirBarrios, valAbrirBarrios;
+        UnityEngine.UI.Text lblLetra, valLetra, lblContraste, valContraste, lblPantalla, valPantalla, lblResolucion, valResolucion, lblLimiteFotogramas, valLimiteFotogramas, lblAbrirBarrios, valAbrirBarrios;
 
         // Pestaña Sonido
         UnityEngine.UI.Button btnVolGeneral, btnVolMusica, btnVolAmbiente, btnVolVoces, btnVolSimulacro, btnAvisoVisual;
@@ -95,6 +102,7 @@ namespace PortSemblant.Marco
         public UnityEngine.UI.Button BotonRestablecer => btnRestablecer;
         public UnityEngine.UI.Button BotonAyudaMercado => btnAyudaMercado;
         public UnityEngine.UI.Button BotonAyudaDeBarrios => btnAyudaMercado;
+        public UnityEngine.UI.Button BotonLimiteFotogramas => btnLimiteFotogramas;
 
         public PantallaOpciones(Transform padre, Action volver)
         {
@@ -425,6 +433,9 @@ namespace PortSemblant.Marco
             lblResolucion.text = TextosDelJuego.Obtener("opciones.resolucion");
             valResolucion.text = $"{OpcionesDelJuego.AnchoResolucion} x {OpcionesDelJuego.AltoResolucion}";
 
+            lblLimiteFotogramas.text = TextosDelJuego.Obtener("opciones.limite_fotogramas");
+            valLimiteFotogramas.text = TextosDelJuego.Obtener("opciones.limite_fotogramas." + (int)OpcionesDelJuego.LimiteDeFotogramas);
+
             lblAbrirBarrios.text = TextosDelJuego.Obtener("opciones.abrir_todos_barrios");
             valAbrirBarrios.text = TextosDelJuego.Obtener(OpcionesDelJuego.AbrirTodosLosBarrios ? "comun.si" : "comun.no");
 
@@ -652,6 +663,14 @@ namespace PortSemblant.Marco
                 int actual = lista.FindIndex(r => r.ancho == OpcionesDelJuego.AnchoResolucion && r.alto == OpcionesDelJuego.AltoResolucion);
                 int idx = actual < 0 ? 0 : (actual + paso + lista.Count) % lista.Count;
                 OpcionesDelJuego.FijarPantalla(OpcionesDelJuego.PantallaCompleta, lista[idx].ancho, lista[idx].alto);
+                Refrescar();
+            });
+
+            btnLimiteFotogramas = CrearFilaGeneral("Opt_LimiteFotogramas", out lblLimiteFotogramas, out valLimiteFotogramas, paso =>
+            {
+                int actual = Array.IndexOf(OrdenLimiteFotogramas, OpcionesDelJuego.LimiteDeFotogramas);
+                int idx = actual < 0 ? 1 : (actual + paso + OrdenLimiteFotogramas.Length) % OrdenLimiteFotogramas.Length;
+                OpcionesDelJuego.FijarLimiteFotogramas(OrdenLimiteFotogramas[idx]);
                 Refrescar();
             });
 
@@ -933,7 +952,7 @@ namespace PortSemblant.Marco
             {
                 var lista = new UnityEngine.UI.Selectable[]
                 {
-                    botonesPestana[0], btnIdioma, btnTrazar, btnGuia, btnTarjetaObjetivo, btnAyudaMercado, btnSensibilidad, btnInvertir, btnReducir, btnManchaUnToque, btnLetra, btnContraste, btnPantalla, btnResolucion, btnAbrirBarrios, btnVolver,
+                    botonesPestana[0], btnIdioma, btnTrazar, btnGuia, btnTarjetaObjetivo, btnAyudaMercado, btnSensibilidad, btnInvertir, btnReducir, btnManchaUnToque, btnLetra, btnContraste, btnPantalla, btnResolucion, btnLimiteFotogramas, btnAbrirBarrios, btnVolver,
                 };
                 CablearListaConPestanas(lista, 0);
             }

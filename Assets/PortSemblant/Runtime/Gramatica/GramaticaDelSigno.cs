@@ -15,11 +15,28 @@ namespace PortSemblant.Gramatica
         readonly List<Vinculo> vinculos = new();
         readonly Dictionary<Signo, ResultadoDeSoltar> signosRehechos = new();
 
+        // Cachés reutilizables ligadas a versionEstado para consultar grafo y firmeza sin asignar basura.
+        readonly HashSet<ElementoDelCuadro> alcanzablesConPersonas = new();
+        readonly HashSet<ElementoDelCuadro> alcanzablesSinPersonas = new();
+        readonly Queue<ElementoDelCuadro> colaBfs = new();
+        readonly List<Parte> cachePartesUnidas = new();
+        readonly IReadOnlyList<Parte> cachePartesSoloLectura;
+        readonly List<Nombre> cacheNombresRespaldados = new();
+        readonly IReadOnlyList<Nombre> cacheNombresSoloLectura;
+        int versionEstado = 1;
+        int versionAlcCon = -1;
+        int versionAlcSin = -1;
+        int versionPartes = -1;
+        int versionNombres = -1;
+        int versionFirmeza = -1;
+        FirmezaDelVinculo cacheFirmeza;
+
         Propuesta propuesta;
         ResultadoDeSoltar relecturaPrevia;
         ReglaDeSigno reglaRelectura;
         ElementoDelCuadro origenExtremoAbierto;
 
+        public int VersionEstado => versionEstado;
         public PasoDelSigno Paso { get; private set; }
         public Signo SignoEncuadrado { get; private set; }
         public Propuesta PropuestaActual => propuesta;
@@ -87,6 +104,8 @@ namespace PortSemblant.Gramatica
 
             Vinculos = vinculos.AsReadOnly();
             SignosRehechos = new ReadOnlyDictionary<Signo, ResultadoDeSoltar>(signosRehechos);
+            cachePartesSoloLectura = cachePartesUnidas.AsReadOnly();
+            cacheNombresSoloLectura = cacheNombresRespaldados.AsReadOnly();
         }
 
         public bool Encuadrar(Signo signo)
@@ -96,6 +115,7 @@ namespace PortSemblant.Gramatica
 
             SignoEncuadrado = signo;
             Paso = PasoDelSigno.Encuadrar;
+            versionEstado++;
             return true;
         }
 
@@ -103,6 +123,7 @@ namespace PortSemblant.Gramatica
         {
             if (Paso != PasoDelSigno.Encuadrar) return false;
             Paso = PasoDelSigno.Vincular;
+            versionEstado++;
             return true;
         }
 
@@ -124,6 +145,7 @@ namespace PortSemblant.Gramatica
             int indice = IndiceDelVinculo(uno, otro);
             if (indice < 0) return false;
             vinculos.RemoveAt(indice);
+            versionEstado++;
             return true;
         }
 
@@ -140,6 +162,7 @@ namespace PortSemblant.Gramatica
                 return false;
 
             origenExtremoAbierto = origen;
+            versionEstado++;
             return true;
         }
 
@@ -148,6 +171,7 @@ namespace PortSemblant.Gramatica
             if (Paso != PasoDelSigno.Vincular || origenExtremoAbierto == null)
                 return false;
             origenExtremoAbierto = null;
+            versionEstado++;
             return true;
         }
 
@@ -173,6 +197,7 @@ namespace PortSemblant.Gramatica
 
             propuesta = new Propuesta(SignoEncuadrado, forma, cosa, quienLaUsa);
             Paso = PasoDelSigno.Proponer;
+            versionEstado++;
             return true;
         }
 
@@ -181,46 +206,57 @@ namespace PortSemblant.Gramatica
             get
             {
                 if (SignoEncuadrado == null) return FirmezaDelVinculo.Debil;
+                if (versionFirmeza == versionEstado) return cacheFirmeza;
 
-                ReglaDeSigno regla = ReglaActual;
-                if (!UsaReglaExtendida(regla))
-                {
-                    if (propuesta != null)
-                        return Faltantes(propuesta) == Falta.Ninguna ? FirmezaDelVinculo.Firme : FirmezaDelVinculo.Debil;
+                cacheFirmeza = CalcularFirmezaActual();
+                versionFirmeza = versionEstado;
+                return cacheFirmeza;
+            }
+        }
 
-                    foreach (var uso in usos)
-                        if (uso.Signo == SignoEncuadrado && FaltantesEntreLosTres(uso.Cosa, uso.Persona) == Falta.Ninguna)
-                            return FirmezaDelVinculo.Firme;
-
-                    return FirmezaDelVinculo.Debil;
-                }
-
+        FirmezaDelVinculo CalcularFirmezaActual()
+        {
+            ReglaDeSigno regla = ReglaActual;
+            if (!UsaReglaExtendida(regla))
+            {
                 if (propuesta != null)
-                    return FaltantesConRegla(propuesta, regla) == Falta.Ninguna
-                        ? FirmezaDelVinculo.Firme
-                        : FirmezaDelVinculo.Debil;
+                    return Faltantes(propuesta) == Falta.Ninguna ? FirmezaDelVinculo.Firme : FirmezaDelVinculo.Debil;
 
-                if (regla.PideVerbo(VerboDelSigno.Dudar))
+                for (int i = 0; i < usos.Count; i++)
                 {
-                    foreach (var uso in usos)
-                    {
-                        if (uso.Signo != SignoEncuadrado) continue;
-                        var prueba = new Propuesta(SignoEncuadrado, "forma", uso.Cosa, null);
-                        if (FaltantesConRegla(prueba, regla) == Falta.Ninguna)
-                            return FirmezaDelVinculo.Firme;
-                    }
-                    return FirmezaDelVinculo.Debil;
+                    var uso = usos[i];
+                    if (uso.Signo == SignoEncuadrado && FaltantesEntreLosTres(uso.Cosa, uso.Persona) == Falta.Ninguna)
+                        return FirmezaDelVinculo.Firme;
                 }
 
-                foreach (var uso in usos)
+                return FirmezaDelVinculo.Debil;
+            }
+
+            if (propuesta != null)
+                return FaltantesConRegla(propuesta.Forma, propuesta.Cosa, propuesta.QuienLaUsa, regla) == Falta.Ninguna
+                    ? FirmezaDelVinculo.Firme
+                    : FirmezaDelVinculo.Debil;
+
+            if (regla.PideVerbo(VerboDelSigno.Dudar))
+            {
+                for (int i = 0; i < usos.Count; i++)
                 {
+                    var uso = usos[i];
                     if (uso.Signo != SignoEncuadrado) continue;
-                    var prueba = new Propuesta(SignoEncuadrado, "forma", uso.Cosa, uso.Persona);
-                    if (FaltantesConRegla(prueba, regla) == Falta.Ninguna)
+                    if (FaltantesConRegla("forma", uso.Cosa, null, regla) == Falta.Ninguna)
                         return FirmezaDelVinculo.Firme;
                 }
                 return FirmezaDelVinculo.Debil;
             }
+
+            for (int i = 0; i < usos.Count; i++)
+            {
+                var uso = usos[i];
+                if (uso.Signo != SignoEncuadrado) continue;
+                if (FaltantesConRegla("forma", uso.Cosa, uso.Persona, regla) == Falta.Ninguna)
+                    return FirmezaDelVinculo.Firme;
+            }
+            return FirmezaDelVinculo.Debil;
         }
 
         public bool Releer(Signo signo)
@@ -232,6 +268,7 @@ namespace PortSemblant.Gramatica
             reglaRelectura = null;
             SignoEncuadrado = signo;
             Paso = PasoDelSigno.Encuadrar;
+            versionEstado++;
             return true;
         }
 
@@ -246,6 +283,7 @@ namespace PortSemblant.Gramatica
             reglaRelectura = nuevaRegla;
             SignoEncuadrado = signo;
             Paso = PasoDelSigno.Encuadrar;
+            versionEstado++;
             return true;
         }
 
@@ -254,6 +292,7 @@ namespace PortSemblant.Gramatica
             if (Paso != PasoDelSigno.Proponer && Paso != PasoDelSigno.EsperandoApartarse) return false;
             propuesta = null;
             Paso = PasoDelSigno.Vincular;
+            versionEstado++;
             return true;
         }
 
@@ -270,6 +309,7 @@ namespace PortSemblant.Gramatica
             vinculos.Clear();
             SignoEncuadrado = null;
             Paso = PasoDelSigno.SinEncuadre;
+            versionEstado++;
             return true;
         }
 
@@ -341,6 +381,7 @@ namespace PortSemblant.Gramatica
             bool abierto = regla != null && regla.PideVerbo(VerboDelSigno.Dudar);
             var intento = new Propuesta(signo, forma, cosa, persona);
             signosRehechos[signo] = new ResultadoDeSoltar(intento, Falta.Ninguna, lista, partes, nombres, abierto);
+            versionEstado++;
             return true;
         }
 
@@ -354,6 +395,7 @@ namespace PortSemblant.Gramatica
             origenExtremoAbierto = null;
             SignoEncuadrado = null;
             Paso = PasoDelSigno.SinEncuadre;
+            versionEstado++;
         }
 
         public bool TieneVinculo(ElementoDelCuadro uno, ElementoDelCuadro otro) => HayVinculo(uno, otro);
@@ -386,7 +428,8 @@ namespace PortSemblant.Gramatica
             ReglaDeSigno regla = ReglaActual;
             if (regla == null || !regla.PideVerbo(VerboDelSigno.Desmontar))
                 return Array.Empty<Parte>();
-            return ObtenerPartesUnidas(regla).AsReadOnly();
+            ObtenerPartesUnidas(regla);
+            return cachePartesSoloLectura;
         }
 
         public bool EstaNombreRespaldado(Nombre nombre)
@@ -401,7 +444,8 @@ namespace PortSemblant.Gramatica
             ReglaDeSigno regla = ReglaActual;
             if (regla == null || !regla.PideVerbo(VerboDelSigno.Disputar))
                 return Array.Empty<Nombre>();
-            return ObtenerNombresRespaldados(regla).AsReadOnly();
+            ObtenerNombresRespaldados(regla);
+            return cacheNombresSoloLectura;
         }
 
         public bool TienePersonaAtadaEnDudarActual()
@@ -469,13 +513,14 @@ namespace PortSemblant.Gramatica
 
             ReglaDeSigno regla = ReglaActual;
             Falta faltantes = UsaReglaExtendida(regla)
-                ? FaltantesConRegla(propuesta, regla)
+                ? FaltantesConRegla(propuesta.Forma, propuesta.Cosa, propuesta.QuienLaUsa, regla)
                 : Faltantes(propuesta);
 
             // En Dudar, si el extremo queda abierto y firme, el jugador se aparta unos 3 m antes de que alguien lo tome.
             if (regla != null && regla.PideVerbo(VerboDelSigno.Dudar) && faltantes == Falta.Ninguna)
             {
                 Paso = PasoDelSigno.EsperandoApartarse;
+                versionEstado++;
                 return false;
             }
 
@@ -501,6 +546,7 @@ namespace PortSemblant.Gramatica
                 Paso = PasoDelSigno.Encuadrar;
             }
 
+            versionEstado++;
             return true;
         }
 
@@ -557,6 +603,7 @@ namespace PortSemblant.Gramatica
             vinculos.Clear();
             SignoEncuadrado = null;
             Paso = PasoDelSigno.SinEncuadre;
+            versionEstado++;
             return true;
         }
 
@@ -643,32 +690,37 @@ namespace PortSemblant.Gramatica
 
         HashSet<ElementoDelCuadro> AlcanzablesDesdeSigno(ReglaDeSigno regla, bool excluirPersonas)
         {
-            var visitados = new HashSet<ElementoDelCuadro>();
+            HashSet<ElementoDelCuadro> visitados = excluirPersonas ? alcanzablesSinPersonas : alcanzablesConPersonas;
+            ref int versionCache = ref (excluirPersonas ? ref versionAlcSin : ref versionAlcCon);
+            if (versionCache == versionEstado) return visitados;
+
+            visitados.Clear();
+            colaBfs.Clear();
+            versionCache = versionEstado;
             if (SignoEncuadrado == null) return visitados;
 
-            var cola = new Queue<ElementoDelCuadro>();
             visitados.Add(SignoEncuadrado);
-            cola.Enqueue(SignoEncuadrado);
+            colaBfs.Enqueue(SignoEncuadrado);
 
             bool rastroCompleto = EsRastroCompleto(regla);
             Huella ultimaHuella = rastroCompleto ? regla.Huellas[regla.Huellas.Count - 1] : null;
 
-            while (cola.Count > 0)
+            while (colaBfs.Count > 0)
             {
-                ElementoDelCuadro actual = cola.Dequeue();
+                ElementoDelCuadro actual = colaBfs.Dequeue();
 
                 // Al llegar a la última huella, la cosa del rastro queda unida automáticamente.
                 if (ultimaHuella != null && actual == ultimaHuella)
                 {
                     if (regla.CosaDelRastro != null)
                     {
-                        if (visitados.Add(regla.CosaDelRastro)) cola.Enqueue(regla.CosaDelRastro);
+                        if (visitados.Add(regla.CosaDelRastro)) colaBfs.Enqueue(regla.CosaDelRastro);
                     }
                     else
                     {
-                        foreach (var uso in usos)
-                            if (uso.Signo == SignoEncuadrado && uso.Cosa != null && visitados.Add(uso.Cosa))
-                                cola.Enqueue(uso.Cosa);
+                        for (int u = 0; u < usos.Count; u++)
+                            if (usos[u].Signo == SignoEncuadrado && usos[u].Cosa != null && visitados.Add(usos[u].Cosa))
+                                colaBfs.Enqueue(usos[u].Cosa);
                     }
                 }
 
@@ -680,7 +732,7 @@ namespace PortSemblant.Gramatica
                     if (vecino == null) continue;
                     if (vecino is Signo && vecino != SignoEncuadrado) continue;
                     if (excluirPersonas && vecino is Persona) continue;
-                    if (visitados.Add(vecino)) cola.Enqueue(vecino);
+                    if (visitados.Add(vecino)) colaBfs.Enqueue(vecino);
                 }
             }
 
@@ -689,22 +741,26 @@ namespace PortSemblant.Gramatica
 
         List<Parte> ObtenerPartesUnidas(ReglaDeSigno regla)
         {
-            var resultado = new List<Parte>();
-            if (regla == null || regla.Partes.Count == 0 || SignoEncuadrado == null) return resultado;
+            if (versionPartes == versionEstado) return cachePartesUnidas;
+            cachePartesUnidas.Clear();
+            versionPartes = versionEstado;
+            if (regla == null || regla.Partes.Count == 0 || SignoEncuadrado == null) return cachePartesUnidas;
 
             bool excluirPersonas = regla.PideVerbo(VerboDelSigno.Dudar);
             HashSet<ElementoDelCuadro> alcanzables = AlcanzablesDesdeSigno(regla, excluirPersonas);
             for (int i = 0; i < regla.Partes.Count; i++)
                 if (alcanzables.Contains(regla.Partes[i]))
-                    resultado.Add(regla.Partes[i]);
+                    cachePartesUnidas.Add(regla.Partes[i]);
 
-            return resultado;
+            return cachePartesUnidas;
         }
 
         List<Nombre> ObtenerNombresRespaldados(ReglaDeSigno regla)
         {
-            var resultado = new List<Nombre>();
-            if (regla == null || regla.Nombres.Count == 0 || SignoEncuadrado == null) return resultado;
+            if (versionNombres == versionEstado) return cacheNombresRespaldados;
+            cacheNombresRespaldados.Clear();
+            versionNombres = versionEstado;
+            if (regla == null || regla.Nombres.Count == 0 || SignoEncuadrado == null) return cacheNombresRespaldados;
 
             HashSet<ElementoDelCuadro> alcanzables = AlcanzablesDesdeSigno(regla, excluirPersonas: false);
             for (int i = 0; i < regla.Nombres.Count; i++)
@@ -724,10 +780,10 @@ namespace PortSemblant.Gramatica
                         break;
                     }
                 }
-                if (respaldado) resultado.Add(nombre);
+                if (respaldado) cacheNombresRespaldados.Add(nombre);
             }
 
-            return resultado;
+            return cacheNombresRespaldados;
         }
 
         bool TienePersonaAtadaEnDudar(ReglaDeSigno regla)
@@ -762,11 +818,11 @@ namespace PortSemblant.Gramatica
             return false;
         }
 
-        Falta FaltantesConRegla(Propuesta intento, ReglaDeSigno regla)
+        Falta FaltantesConRegla(string forma, Cosa cosa, Persona quienLaUsa, ReglaDeSigno regla)
         {
             Falta faltantes = Falta.Ninguna;
 
-            if (string.IsNullOrWhiteSpace(intento.Forma))
+            if (string.IsNullOrWhiteSpace(forma))
                 faltantes |= Falta.Forma;
 
             bool pideRastrear = regla.PideVerbo(VerboDelSigno.Rastrear) && regla.Huellas.Count > 0;
@@ -787,19 +843,19 @@ namespace PortSemblant.Gramatica
             {
                 if (pideRastrear)
                 {
-                    if (rastroCompleto && (intento.Cosa == null || !EsCosaValidaParaRastro(regla, intento.Cosa)))
+                    if (rastroCompleto && (cosa == null || !EsCosaValidaParaRastro(regla, cosa)))
                         faltantes |= Falta.Cosa;
                 }
                 else
                 {
-                    if (intento.Cosa == null || !alcanzables.Contains(intento.Cosa))
+                    if (cosa == null || !alcanzables.Contains(cosa))
                         faltantes |= Falta.Cosa;
                 }
             }
 
             if (pideDudar)
             {
-                if (TienePersonaAtadaEnDudar(regla) || intento.QuienLaUsa != null)
+                if (TienePersonaAtadaEnDudar(regla) || quienLaUsa != null)
                 {
                     faltantes |= Falta.ExtremoAtado;
                 }
@@ -808,13 +864,13 @@ namespace PortSemblant.Gramatica
                     faltantes |= Falta.QuienLaUsa;
                 }
 
-                if (intento.Cosa != null && !ExisteUsoConCosa(intento.Cosa))
+                if (cosa != null && !ExisteUsoConCosa(cosa))
                     faltantes |= Falta.Cosa;
             }
             else
             {
-                bool personaConectada = intento.QuienLaUsa != null && alcanzables.Contains(intento.QuienLaUsa);
-                if (!personaConectada || !TieneUsoParaRegla(intento.Cosa, intento.QuienLaUsa, regla))
+                bool personaConectada = quienLaUsa != null && alcanzables.Contains(quienLaUsa);
+                if (!personaConectada || !TieneUsoParaRegla(cosa, quienLaUsa, regla))
                     faltantes |= Falta.QuienLaUsa;
             }
 
@@ -1010,6 +1066,7 @@ namespace PortSemblant.Gramatica
         {
             if (HayVinculo(uno, otro)) return false;
             vinculos.Add(new Vinculo(uno, otro));
+            versionEstado++;
             return true;
         }
 

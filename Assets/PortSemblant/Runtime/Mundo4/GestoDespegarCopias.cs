@@ -90,7 +90,6 @@ namespace PortSemblant.Juego
 
         void Awake()
         {
-            ReconstruirAcciones();
             RestaurarEstadoInicial();
         }
 
@@ -172,7 +171,9 @@ namespace PortSemblant.Juego
         void Update()
         {
             if (!Application.isPlaying) return;
-            ConectarGestor();
+            if (!gestorConectado) ConectarGestor();
+            if (ParedDespejada && !atrayendoHilo && !anclandoHilo && tiempoAnclaHilo <= 0f && !HayAnimacionCaidaActiva())
+                return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
 
             bool disp = ComprobarDisponible();
@@ -338,6 +339,18 @@ namespace PortSemblant.Juego
                 if (cambio)
                     AplicarTransformYShader(h);
             }
+        }
+
+        bool HayAnimacionCaidaActiva()
+        {
+            if (hojas == null) return false;
+            for (int i = 0; i < hojas.Length; i++)
+            {
+                HojaDespegableOficina h = hojas[i];
+                if (h != null && h.despegada && (h.progresoCaida < 1f || h.progresoFundido < 1f))
+                    return true;
+            }
+            return false;
         }
 
         void AplicarTransformYShader(HojaDespegableOficina h)

@@ -120,6 +120,7 @@ namespace PortSemblant.Mercado
 
             // Si nadie ocupa el globo, busca el grupo más cercano que pueda arrancar o reanudar (< 6,5 m + línea de paso).
             ConversacionRecoveco candidato = grupoActivo;
+            bool losCandidatoVerificado = false;
             if (!candidato)
             {
                 float menorDist = float.PositiveInfinity;
@@ -133,6 +134,7 @@ namespace PortSemblant.Mercado
                     {
                         menorDist = d;
                         candidato = g;
+                        losCandidatoVerificado = true;
                     }
                 }
             }
@@ -144,7 +146,8 @@ namespace PortSemblant.Mercado
 
                 float dist = g.DistanciaHorizontalA(figura.position);
                 bool esElElegido = (g == candidato);
-                bool los = esElElegido && dist < LogicaConversacion.DistanciaInicio && g.HayLineaDePaso(figura);
+                bool los = esElElegido && dist < LogicaConversacion.DistanciaInicio &&
+                           (losCandidatoVerificado || g.HayLineaDePaso(figura));
 
                 EventoConversacion ev = g.Logica.Avanzar(
                     dt,

@@ -235,7 +235,6 @@ namespace PortSemblant.Muelle
 
         void Awake()
         {
-            ReconstruirAccion();
             OcultarAnillo();
             if (Application.isPlaying)
                 gestoCartelCache = GestoCartelPrologo.AsegurarEnMuelle(this);
@@ -271,6 +270,15 @@ namespace PortSemblant.Muelle
         void Update()
         {
             if (!Application.isPlaying) return;
+
+            // Cuando la figura ya entró al Mercado y el gesto está en reposo limpio, duerme sin consultar menú/cámara/hilo.
+            if (estado == EstadoGestoAgua.Reposo && !atrayendoHilo && !anclandoHilo && !posturaAplicada && !congeladoParaCaptura)
+            {
+                FiguraEterea fig = ObtenerFigura();
+                if (fig && fig.transform.position.z > zMaxBorde + 2.5f)
+                    return;
+            }
+
             MenuDePartida menu = ObtenerMenu();
             if (menu && menu.Abierto) return;
 

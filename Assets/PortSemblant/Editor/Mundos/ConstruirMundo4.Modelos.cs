@@ -165,6 +165,9 @@ namespace PortSemblant.Edicion.Mundos
 
         static GameObject CrearPrefabMundo4(FichaModeloMundo4 ficha, Dictionary<string, Material> ranuras)
         {
+            GameObject existente = AssetDatabase.LoadAssetAtPath<GameObject>(ficha.RutaPrefab);
+            if (existente) return existente;
+
             GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>(ficha.RutaFbx);
             if (!fbx) throw new InvalidOperationException("No se pudo cargar FBX del Mundo 4: " + ficha.RutaFbx);
 
@@ -276,11 +279,9 @@ namespace PortSemblant.Edicion.Mundos
             string ruta = CarpetaMateriales + nombre + ".mat";
             Shader s = Shader.Find(ConstruirModelos.ShaderGrisalla);
             var mat = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!mat)
-            {
-                mat = new Material(s);
-                AssetDatabase.CreateAsset(mat, ruta);
-            }
+            if (mat) return mat;
+            mat = new Material(s);
+            AssetDatabase.CreateAsset(mat, ruta);
             mat.shader = s;
             mat.SetFloat("_Valor", valor);
             mat.SetFloat("_Pigmento", pigmento);

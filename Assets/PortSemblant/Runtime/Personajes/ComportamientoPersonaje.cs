@@ -33,6 +33,7 @@ namespace PortSemblant.Personajes
         bool yaMiroCerca;
         Vector3 ultimaPosFigura;
         Vector3 miradaPechoActual, miradaCabezaActual;
+        float proxBusquedaFigura;
 
         PoseArticulada ultimaPose;
 
@@ -69,7 +70,7 @@ namespace PortSemblant.Personajes
             if (inmediato)
             {
                 avancePropio = propio ? 1f : 0f;
-                EvaluarYAplicar(0f);
+                EvaluarYAplicar();
             }
         }
 
@@ -87,19 +88,23 @@ namespace PortSemblant.Personajes
                 avancePropio = DatosRolPersonaje.EsVendedor(rol) ? 0f : 1f;
         }
 
-        void OnEnable() => EvaluarYAplicar(0f);
+        void OnEnable() => EvaluarYAplicar();
 
-        void LateUpdate() => Avanzar(Mathf.Min(Time.deltaTime, 0.1f));
+        void LateUpdate() =>
+            AvanzarInterno(Mathf.Min(Time.deltaTime, 0.1f), CribadorDePersonajes.DebeAplicarEsqueleto(transform.position));
 
         /// <summary>Avanza un paso de tiempo concreto; usable desde pruebas deterministas y capturas.</summary>
-        public void Avanzar(float dt)
+        public void Avanzar(float dt) => AvanzarInterno(dt, aplicarEsqueleto: true);
+
+        void AvanzarInterno(float dt, bool aplicarEsqueleto)
         {
             // Con movimiento reducido se detienen los gestos, pero quien camina mueve las piernas: deslizarse molesta más.
             if (!OpcionesDelJuego.ReducirMovimiento || intensidadPaso > 0.05f)
                 tiempoInterno += dt;
             ActualizarEstadoColor(dt);
             ActualizarMirada(dt);
-            EvaluarYAplicar(dt);
+            if (aplicarEsqueleto)
+                EvaluarYAplicar();
         }
 
         void ActualizarEstadoColor(float dt)
@@ -113,12 +118,14 @@ namespace PortSemblant.Personajes
             else if (!DatosRolPersonaje.EsVendedor(rol))
             {
                 // Las dos personas de paso caminan en su propio gesto; también detectan el color al cruzarlo.
-                EnColor = SensorDeColor.Alcanzado(transform.position + Vector3.up * 0.9f, out _);
+                Vector3 p = transform.position;
+                EnColor = SensorDeColor.Alcanzado(new Vector3(p.x, p.y + 0.9f, p.z));
                 objetivoPropio = true;
             }
             else
             {
-                EnColor = SensorDeColor.Alcanzado(transform.position + Vector3.up * 0.9f, out _);
+                Vector3 p = transform.position;
+                EnColor = SensorDeColor.Alcanzado(new Vector3(p.x, p.y + 0.9f, p.z));
                 objetivoPropio = EnColor;
             }
 
@@ -130,7 +137,12 @@ namespace PortSemblant.Personajes
         {
             if (!objetivoMirada)
             {
-                FiguraEterea fig = FindAnyObjectByType<FiguraEterea>();
+                FiguraEterea fig = FiguraEterea.Instancia;
+                if (!fig && Time.unscaledTime >= proxBusquedaFigura)
+                {
+                    proxBusquedaFigura = Time.unscaledTime + 0.5f;
+                    fig = FindAnyObjectByType<FiguraEterea>();
+                }
                 if (fig) objetivoMirada = fig.transform;
             }
 
@@ -140,19 +152,21 @@ namespace PortSemblant.Personajes
 
             if (objetivoMirada)
             {
-                Vector3 cabezaMundo = transform.position + Vector3.up * 1.55f;
-                Vector3 destino = objetivoMirada.position + Vector3.up * 1.65f;
-                Vector3 delta = destino - cabezaMundo;
-                float dist = delta.magnitude;
+                Vector3 posRaiz = transform.position;
+                Vector3 posObj = objetivoMirada.position;
+                Vector3 delta = new(posObj.x - posRaiz.x, (posObj.y + 1.65f) - (posRaiz.y + 1.55f), posObj.z - posRaiz.z);
+                float distSq = delta.sqrMagnitude;
+                float radioMax = radioMirada + 0.65f;
 
-                if (dist <= radioMirada && dist > 0.25f)
+                if (distSq <= radioMirada * radioMirada && distSq > 0.0625f)
                 {
-                    Vector3 local = transform.InverseTransformDirection(delta.normalized);
+                    float invDist = 1f / Mathf.Sqrt(distSq);
+                    Vector3 local = transform.InverseTransformDirection(delta * invDist);
                     float yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
                     float pitch = -Mathf.Asin(Mathf.Clamp(local.y, -0.8f, 0.8f)) * Mathf.Rad2Deg;
 
                     // Si la figura se mueve de forma apreciable cerca, renueva la atención.
-                    if (yaMiroCerca && Vector3.Distance(objetivoMirada.position, ultimaPosFigura) > 1.2f)
+                    if (yaMiroCerca && (posObj - ultimaPosFigura).sqrMagnitude > 1.44f)
                     {
                         yaMiroCerca = false;
                         tiempoMirando = 0f;
@@ -165,7 +179,7 @@ namespace PortSemblant.Personajes
                         if (tiempoMirando >= tiempoAtencion)
                         {
                             yaMiroCerca = true;
-                            ultimaPosFigura = objetivoMirada.position;
+                            ultimaPosFigura = posObj;
                         }
 
                         float yawClamped = Mathf.Clamp(yaw, -68f, 68f);
@@ -174,11 +188,19 @@ namespace PortSemblant.Personajes
                         objCabeza = new Vector3(pitchClamped * 0.82f, yawClamped * 0.64f, 0f);
                     }
                 }
-                else if (dist > radioMirada + 0.65f)
+                else if (distSq > radioMax * radioMax)
                 {
                     yaMiroCerca = false;
                     tiempoMirando = 0f;
                 }
+            }
+
+            if (!debeMirar && pesoMirada <= 0.0001f && miradaPechoActual.sqrMagnitude <= 1e-6f && miradaCabezaActual.sqrMagnitude <= 1e-6f)
+            {
+                pesoMirada = 0f;
+                miradaPechoActual = Vector3.zero;
+                miradaCabezaActual = Vector3.zero;
+                return;
             }
 
             // En pose cooptada la mirada casi no cede; al recuperar el color responde con cabeza y torso.
@@ -190,15 +212,29 @@ namespace PortSemblant.Personajes
             miradaCabezaActual = Vector3.Lerp(miradaCabezaActual, objCabeza * pesoMirada, mezcla);
         }
 
-        void EvaluarYAplicar(float dt)
+        void EvaluarYAplicar()
         {
             esqueleto ??= new EsqueletoPersonaje(transform);
-            PoseArticulada cooptada = PoseCooptada.Evaluar(tiempoInterno);
-            PoseArticulada propia = GestosPropios.Evaluar(rol, tiempoInterno, semilla,
-                OpcionesDelJuego.ReducirMovimiento ? intensidadPaso * 0.55f : intensidadPaso);
-
-            // El paso arranca desde las manos (LibertadManos), sigue a brazos (LibertadBrazos) y cierra en cuerpo.
-            ultimaPose = PoseArticulada.MezclarPorCadena(cooptada, propia, LibertadManos, LibertadBrazos, LibertadCuerpo);
+            float libM = LibertadManos;
+            float libB = LibertadBrazos;
+            float libC = LibertadCuerpo;
+            if (libM <= 0f)
+            {
+                ultimaPose = PoseCooptada.Evaluar(tiempoInterno);
+            }
+            else if (libC >= 1f)
+            {
+                ultimaPose = GestosPropios.Evaluar(rol, tiempoInterno, semilla,
+                    OpcionesDelJuego.ReducirMovimiento ? intensidadPaso * 0.55f : intensidadPaso);
+            }
+            else
+            {
+                PoseArticulada cooptada = PoseCooptada.Evaluar(tiempoInterno);
+                PoseArticulada propia = GestosPropios.Evaluar(rol, tiempoInterno, semilla,
+                    OpcionesDelJuego.ReducirMovimiento ? intensidadPaso * 0.55f : intensidadPaso);
+                // El paso arranca desde las manos (LibertadManos), sigue a brazos (LibertadBrazos) y cierra en cuerpo.
+                ultimaPose = PoseArticulada.MezclarPorCadena(cooptada, propia, libM, libB, libC);
+            }
 
             // Gravedad en objetos colgantes o sostenidos a plomo: pescados, balde, tenazas con hielo, paraguas y bolsa.
             float gravD = rol switch

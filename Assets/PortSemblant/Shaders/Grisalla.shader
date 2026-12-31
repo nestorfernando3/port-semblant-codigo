@@ -99,13 +99,23 @@ Shader "PortSemblant/Grisalla"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
             #pragma shader_feature_local _SOLOCONCOLOR_ON
             #pragma shader_feature_local _TRAZOTEXTO_ON
 
-            struct Paso { float4 posCS : SV_POSITION; float3 posWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float niebla : TEXCOORD2; float3 posOS : TEXCOORD3; float azar : TEXCOORD4; nointerpolation float3 origen : TEXCOORD5; float2 uv : TEXCOORD6; };
+            struct Paso
+            {
+                float4 posCS : SV_POSITION;
+                float3 posWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float niebla : TEXCOORD2;
+                float3 posOS : TEXCOORD3;
+                float azar : TEXCOORD4;
+                nointerpolation float3 origen : TEXCOORD5;
+                float2 uv : TEXCOORD6;
+                nointerpolation half3 papelLin : TEXCOORD7;
+            };
 
             Paso Vert(Entrada e)
             {
@@ -119,6 +129,7 @@ Shader "PortSemblant/Grisalla"
                 s.azar = AzarDeObjeto();
                 s.origen = OrigenObjeto();
                 s.uv = e.uv;
+                s.papelLin = SRGBToLinear(_PSPapel.rgb);
                 return s;
             }
 
@@ -129,8 +140,23 @@ Shader "PortSemblant/Grisalla"
                 float3 w = PesosTriplanares(n);
                 float azar = s.azar;
                 float3 dx = ddx(s.posWS), dy = ddy(s.posWS);
-                float3 dndx = ddx(s.normalWS), dndy = ddy(s.normalWS);
+                float3 dndx = 0, dndy = 0;
+                if (_PSTieneOtrasTecnicas > 0.5)
+                {
+                    dndx = ddx(s.normalWS);
+                    dndy = ddy(s.normalWS);
+                }
+
+                #ifdef _SOLOCONCOLOR_ON
+                // Recorta antes de muestrear las octavas de pintura y las sombras cuando el color aún no ha llegado.
+                Frente f = BuscarFrenteConPesos(s.posWS, n, w, dx, dy);
+                float color = Cobertura(f);
+                if (_SoloConColor > 0.5) clip(color - 0.5);
+                #endif
+
                 float distancia = distance(s.posWS, _WorldSpaceCameraPos);
+                float factorEscala, mezclaOct;
+                CalcularNivelOctavas(distancia, factorEscala, mezclaOct);
 
                 // Cada objeto se pinta aparte: el trazo no continúa de una casa a la siguiente.
                 float3 p = s.posWS + azar * float3(17.3, 5.1, 29.7);
@@ -138,8 +164,8 @@ Shader "PortSemblant/Grisalla"
                 if (_OrigenFijo.w > 0.5) p += _OrigenFijo.xyz - s.origen;
                 p.xz += floor(_Time.y * 3.0) / 3.0 * _Deriva * (1.0 - _PSReducirMovimiento);
 
-                float4 pincel = Octavas(p, w, _PSEscala.x, distancia, dx, dy) - 0.5;
-                float4 papel = Octavas(s.posWS, w, _PSEscala.y, distancia, dx, dy) - 0.5;
+                float4 pincel = OctavasConNivel(p, w, _PSEscala.x, factorEscala, mezclaOct, dx, dy) - 0.5;
+                float4 papel = OctavasConNivel(s.posWS, w, _PSEscala.y, factorEscala, mezclaOct, dx, dy) - 0.5;
                 float4 amplio = Triplanar(p, w, _PSEscala.x * 0.13, dx, dy) - 0.5;
 
                 // El borde de la sombra proyectada se desplaza sobre la superficie, no hacia dentro de ella.
@@ -183,10 +209,9 @@ Shader "PortSemblant/Grisalla"
                 valor += papel.b * _PSPincel.z * cuerpo;
                 #endif
 
-                Frente f = BuscarFrente(s.posWS, n, dx, dy);
+                #ifndef _SOLOCONCOLOR_ON
+                Frente f = BuscarFrenteConPesos(s.posWS, n, w, dx, dy);
                 float color = Cobertura(f);
-                #ifdef _SOLOCONCOLOR_ON
-                if (_SoloConColor > 0.5) clip(color - 0.5);
                 #endif
 
                 float cercania = ComputeFogIntensity(s.niebla);
@@ -195,12 +220,13 @@ Shader "PortSemblant/Grisalla"
                     ? f.humedad * smoothstep(-0.45, 0.0, f.dentro) * 0.07
                     : (f.tecnica == 1 ? f.humedad * smoothstep(-0.55, 0.0, f.dentro) * 0.11 : 0.0);
                 half3 final = ValorAColor(lerp(lejos, valor - mojado, cercania));
+                half3 papelLin = s.papelLin;
 
                 if (color > 0.0)
                 {
                     int idxPig = (int)_Pigmento;
                     float3 tonoBase = ColorPaleta(f.zona, idxPig);
-                    float3 vecino = ColorPaleta(f.zona, (idxPig + 1) % 4);
+                    float3 vecino = ColorPaleta(f.zona, (int)(((uint)idxPig + 1u) & 3u));
                     #ifdef _TRAZOTEXTO_ON
                     float3 tonoTrazo = _ValorTrazo > 0.65 ? float3(0.95, 0.93, 0.88) : ColorPaleta(f.zona, (int)_PigmentoTrazo);
                     float3 tonoAcento = _ValorAcento > 0.65 ? float3(0.92, 0.89, 0.82) : ColorPaleta(f.zona, (int)_PigmentoAcento);
@@ -218,12 +244,12 @@ Shader "PortSemblant/Grisalla"
                         float3 tonoC = lerp(tonoBase, vecino, smoothstep(0.02, 0.34, amplio.r + pincel.r * 0.5) * (_Pigmento == 2 ? 0.0 : 0.35));
                         tonoC = lerp(tonoC, _ColorPropio.rgb, _ColorPropio.a);
                         float3 pigmento = lerp(tonoC, 0.86, raya * 0.92);
-                        pintado = Acuarela(f, pigmento, valor, valorBase, pincel.r, amplio.r, papel.b);
+                        pintado = AcuarelaConPapel(f, pigmento, valor, valorBase, pincel.r, amplio.r, papel.b, papelLin);
                         #ifdef _TRAZOTEXTO_ON
                         float tiza = saturate((_ValorTrazo > 0.65 ? mTrazo : 0.0) + (_ValorAcento > 0.65 ? mAcento * 0.92 : 0.0));
                         tiza *= 1.0 - _ColorPropio.a;                              // con color propio, el pigmento tiñe la tiza
                         if (tiza > 0.04)
-                            pintado = lerp(pintado, SRGBToLinear(_PSPapel.rgb) * 0.96, tiza * 0.92);
+                            pintado = lerp(pintado, papelLin * 0.96, tiza * 0.92);
                         #endif
                     }
                     else if (f.tecnica == 1)
@@ -231,35 +257,37 @@ Shader "PortSemblant/Grisalla"
                         float3 tonoC = lerp(tonoBase, vecino, smoothstep(0.0, 0.36, amplio.r + pincel.r * 0.55) * (_Pigmento == 2 ? 0.06 : 0.42));
                         tonoC = lerp(tonoC, _ColorPropio.rgb, _ColorPropio.a);
                         float3 pigmento = lerp(tonoC, 0.86, raya * 0.92);
-                        pintado = AcuarelaTintaCorrida(f, pigmento, valor, _Valor, charco, pincel, amplio.r, papel.b, n);
+                        pintado = AcuarelaTintaCorridaConPapel(f, pigmento, valor, _Valor, charco, pincel, amplio.r, papel.b, n, papelLin);
                     }
                     else if (f.tecnica == 2 || f.tecnica == 3)
                     {
                         float3 pigBase = lerp(lerp(tonoBase, _ColorPropio.rgb, _ColorPropio.a), 0.86, raya * 0.92);
                         float3 pigVec = lerp(lerp(vecino, _ColorPropio.rgb, _ColorPropio.a), 0.86, raya * 0.92);
-                        pintado = Acrilico(f, s.posWS, n, pigBase, pigVec, valor, _Valor, media, plena,
-                                           pincel, amplio, papel.b, f.tecnica == 3, _Pigmento == 2);
+                        float3 baseGris = cercania >= 0.9999 ? (float3)final : (float3)ValorAColor(valor);
+                        pintado = AcrilicoConBase(f, s.posWS, n, pigBase, pigVec, valor, _Valor, media, plena,
+                                                  pincel, amplio, papel.b, f.tecnica == 3, _Pigmento == 2, baseGris);
                     }
                     else
                     {
-                        float3 tercero = ColorPaleta(f.zona, (idxPig + 2) % 4);
+                        float3 tercero = ColorPaleta(f.zona, (int)(((uint)idxPig + 2u) & 3u));
                         float3 pigBase = lerp(lerp(tonoBase, _ColorPropio.rgb, _ColorPropio.a), 0.86, raya * 0.92);
                         float3 pigVec = lerp(lerp(vecino, _ColorPropio.rgb, _ColorPropio.a), 0.86, raya * 0.92);
                         float3 pigTer = lerp(lerp(tercero, _ColorPropio.rgb, _ColorPropio.a), 0.86, raya * 0.92);
                         float3 pigZ2 = f.zona2 >= 0 ? ColorPaleta(f.zona2, idxPig) : vecino;
                         pigZ2 = lerp(lerp(pigZ2, _ColorPropio.rgb, _ColorPropio.a), 0.86, raya * 0.92);
-                        pintado = Oleo(f, s.posWS, n, dx, dy, dndx, dndy, azar, sol.direction, sol.shadowAttenuation,
-                                       pigBase, pigVec, pigTer, pigZ2, valor, _Valor, media, plena, _Pigmento == 2);
+                        float3 baseEmpaste = cercania >= 0.9999 ? (float3)final : (float3)ValorAColor(valor);
+                        pintado = OleoConBase(f, s.posWS, n, dx, dy, dndx, dndy, azar, sol.direction, sol.shadowAttenuation,
+                                              pigBase, pigVec, pigTer, pigZ2, valor, _Valor, media, plena, _Pigmento == 2,
+                                              papelLin, baseEmpaste);
                     }
-                    final = lerp(final, lerp(SRGBToLinear(_PSPapel.rgb) * _PSNiebla, (half3)pintado, cercania), color);
+                    final = lerp(final, lerp(papelLin * _PSNiebla, (half3)pintado, cercania), color);
                 }
                 if (_TinteDirecto.w > 0.001 && color < 0.99)
                 {
-                    float3 papelT = SRGBToLinear(_PSPapel.rgb);
                     float densT = (0.18 + 1.15 * saturate(1.0 - valor)) * max(0.35, 1.0 + pincel.r * 1.3 + amplio.r * 1.4 - papel.b * 0.9);
                     float negT = lerp(0.16, 1.0, smoothstep(0.04, 0.40, _Valor));
-                    float3 acuT = papelT * pow(max(_TinteDirecto.rgb, 0.015), max(densT, 0.05)) * negT;
-                    half3 pintT = lerp(SRGBToLinear(_PSPapel.rgb) * _PSNiebla, (half3)acuT, cercania);
+                    float3 acuT = papelLin * pow(max(_TinteDirecto.rgb, 0.015), max(densT, 0.05)) * negT;
+                    half3 pintT = lerp(papelLin * _PSNiebla, (half3)acuT, cercania);
                     final = lerp(final, pintT, saturate(_TinteDirecto.w) * (1.0 - color));
                 }
                 if (_Desvanecer > 0.01)

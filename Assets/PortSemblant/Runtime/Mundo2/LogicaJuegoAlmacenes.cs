@@ -250,7 +250,8 @@ namespace PortSemblant.Mundo2
                 }
             }
 
-            RecogerRamasImpresasParaSilueta();
+            if (silueta.Activa)
+                RecogerRamasImpresasParaSilueta();
             silueta.Avanzar(dt, bufferRamasImpresasSilueta, Terminado, reducirMovimiento, out bool estampo, out Vector3 puntoSello);
             if (estampo && DistanciaXZ(posFigura, puntoSello) <= 14.0f)
                 RegistrarRespuestaDelMundo(conAvance: false);

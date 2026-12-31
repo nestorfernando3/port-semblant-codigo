@@ -310,13 +310,32 @@ namespace PortSemblant.Azoteas
             RestaurarTodosLosTirables();
         }
 
+        bool panoReducidoAplicado;
+        bool poseReducidaAplicada;
+        bool poseInicialAplicada;
+        float ultimoPesoAtencionAplicado = -1f;
+        float siguienteBusquedaAzoteas;
+        const float DistanciaDormirPasarelaCuad = 45f * 45f;
+
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             if (!reducir && !forzadoParaCaptura) tiempo += dt;
 
-            ActualizarPano(reducir ? 0f : tiempo, reducir);
+            if (reducir)
+            {
+                if (!panoReducidoAplicado)
+                {
+                    ActualizarPano(0f, true);
+                    panoReducidoAplicado = true;
+                }
+            }
+            else
+            {
+                panoReducidoAplicado = false;
+                ActualizarPano(tiempo, false);
+            }
 
             if (!IntentarConectar())
             {
@@ -369,8 +388,32 @@ namespace PortSemblant.Azoteas
         {
             if (forzadoParaCaptura) return;
             AsegurarEsqueleto();
-            EvaluarPosePersona(OpcionesDelJuego.ReducirMovimiento);
-            SincronizarAnclaGlobo();
+
+            bool reducir = OpcionesDelJuego.ReducirMovimiento;
+            if (reducir)
+            {
+                if (!poseReducidaAplicada || Mathf.Abs(pesoAtencion - ultimoPesoAtencionAplicado) >= 0.0001f)
+                {
+                    EvaluarPosePersona(true);
+                    poseReducidaAplicada = true;
+                    ultimoPesoAtencionAplicado = pesoAtencion;
+                    if (Hablando) SincronizarAnclaGlobo();
+                }
+                else if (Hablando)
+                {
+                    SincronizarAnclaGlobo();
+                }
+                return;
+            }
+
+            poseReducidaAplicada = false;
+            if (poseInicialAplicada && !figuraEnPasarela && pesoAtencion <= 0.001f && !Hablando &&
+                camaraEscena && (camaraEscena.transform.position - transform.position).sqrMagnitude > DistanciaDormirPasarelaCuad)
+                return;
+
+            EvaluarPosePersona(false);
+            poseInicialAplicada = true;
+            if (Hablando) SincronizarAnclaGlobo();
         }
 
         void ActualizarPresenciaFigura()
@@ -722,7 +765,11 @@ namespace PortSemblant.Azoteas
             if (!gestor) gestor = FindAnyObjectByType<GestorDeMundo>();
             if (!mercado) mercado = FindAnyObjectByType<JuegoDelMercado>();
             if (!gestor || !gestor.Listo || !mercado || !mercado.Listo) return false;
-            if (!coordAzoteas) coordAzoteas = FindAnyObjectByType<CoordinadorAzoteasMercado>();
+            if (!coordAzoteas && Time.unscaledTime >= siguienteBusquedaAzoteas)
+            {
+                siguienteBusquedaAzoteas = Time.unscaledTime + 0.5f;
+                coordAzoteas = FindAnyObjectByType<CoordinadorAzoteasMercado>();
+            }
             if (!camaraCompuesta) camaraCompuesta = gestor.Camara ? gestor.Camara : FindAnyObjectByType<CamaraCompuesta>();
             if (!camaraEscena) camaraEscena = camaraCompuesta ? camaraCompuesta.GetComponent<Camera>() : Camera.main;
             if (!figura) figura = gestor.Figura ? gestor.Figura : FindAnyObjectByType<FiguraEterea>();

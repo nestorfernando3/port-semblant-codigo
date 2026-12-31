@@ -35,6 +35,7 @@ namespace PortSemblant.Personajes
         Vector3 ultimaPosFigura;
         Vector3 miradaPechoActual, miradaCabezaActual;
         PoseArticulada ultimaPose;
+        float proxBusquedaFigura;
 
         public RolMundo4 Rol => rol;
         public string IdPersona => DatosRolMundo4.IdPersona(rol);
@@ -84,14 +85,18 @@ namespace PortSemblant.Personajes
 
         void OnEnable() => EvaluarYAplicar();
 
-        void LateUpdate() => Avanzar(Mathf.Min(Time.deltaTime, 0.1f));
+        void LateUpdate() =>
+            AvanzarInterno(Mathf.Min(Time.deltaTime, 0.1f), CribadorDePersonajes.DebeAplicarEsqueleto(transform.position));
 
-        public void Avanzar(float dt)
+        public void Avanzar(float dt) => AvanzarInterno(dt, aplicarEsqueleto: true);
+
+        void AvanzarInterno(float dt, bool aplicarEsqueleto)
         {
             tiempoInterno += dt;
             ActualizarEstado(dt);
             ActualizarMirada(dt);
-            EvaluarYAplicar();
+            if (aplicarEsqueleto)
+                EvaluarYAplicar();
         }
 
         void ActualizarEstado(float dt)
@@ -104,7 +109,8 @@ namespace PortSemblant.Personajes
             }
             else
             {
-                EnColor = SensorDeColor.Alcanzado(transform.position + Vector3.up * 0.9f, out _);
+                Vector3 p = transform.position;
+                EnColor = SensorDeColor.Alcanzado(new Vector3(p.x, p.y + 0.9f, p.z));
                 objetivoPropio = EnColor;
             }
 
@@ -116,7 +122,12 @@ namespace PortSemblant.Personajes
         {
             if (!objetivoMirada)
             {
-                FiguraEterea fig = FindAnyObjectByType<FiguraEterea>();
+                FiguraEterea fig = FiguraEterea.Instancia;
+                if (!fig && Time.unscaledTime >= proxBusquedaFigura)
+                {
+                    proxBusquedaFigura = Time.unscaledTime + 0.5f;
+                    fig = FindAnyObjectByType<FiguraEterea>();
+                }
                 if (fig) objetivoMirada = fig.transform;
             }
 
@@ -126,18 +137,20 @@ namespace PortSemblant.Personajes
 
             if (objetivoMirada)
             {
-                Vector3 cabezaMundo = transform.position + Vector3.up * 1.55f;
-                Vector3 destino = objetivoMirada.position + Vector3.up * 1.65f;
-                Vector3 delta = destino - cabezaMundo;
-                float dist = delta.magnitude;
+                Vector3 posRaiz = transform.position;
+                Vector3 posObj = objetivoMirada.position;
+                Vector3 delta = new(posObj.x - posRaiz.x, (posObj.y + 1.65f) - (posRaiz.y + 1.55f), posObj.z - posRaiz.z);
+                float distSq = delta.sqrMagnitude;
+                float radioMax = radioMirada + 0.65f;
 
-                if (dist <= radioMirada && dist > 0.25f)
+                if (distSq <= radioMirada * radioMirada && distSq > 0.0625f)
                 {
-                    Vector3 local = transform.InverseTransformDirection(delta.normalized);
+                    float invDist = 1f / Mathf.Sqrt(distSq);
+                    Vector3 local = transform.InverseTransformDirection(delta * invDist);
                     float yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
                     float pitch = -Mathf.Asin(Mathf.Clamp(local.y, -0.8f, 0.8f)) * Mathf.Rad2Deg;
 
-                    if (yaMiroCerca && Vector3.Distance(objetivoMirada.position, ultimaPosFigura) > 1.2f)
+                    if (yaMiroCerca && (posObj - ultimaPosFigura).sqrMagnitude > 1.44f)
                     {
                         yaMiroCerca = false;
                         tiempoMirando = 0f;
@@ -150,7 +163,7 @@ namespace PortSemblant.Personajes
                         if (tiempoMirando >= tiempoAtencion)
                         {
                             yaMiroCerca = true;
-                            ultimaPosFigura = objetivoMirada.position;
+                            ultimaPosFigura = posObj;
                         }
 
                         float yawClamped = Mathf.Clamp(yaw, -66f, 66f);
@@ -159,11 +172,19 @@ namespace PortSemblant.Personajes
                         objCabeza = new Vector3(pitchClamped * 0.80f, yawClamped * 0.64f, 0f);
                     }
                 }
-                else if (dist > radioMirada + 0.65f)
+                else if (distSq > radioMax * radioMax)
                 {
                     yaMiroCerca = false;
                     tiempoMirando = 0f;
                 }
+            }
+
+            if (!debeMirar && pesoMirada <= 0.0001f && miradaPechoActual.sqrMagnitude <= 1e-6f && miradaCabezaActual.sqrMagnitude <= 1e-6f)
+            {
+                pesoMirada = 0f;
+                miradaPechoActual = Vector3.zero;
+                miradaCabezaActual = Vector3.zero;
+                return;
             }
 
             float factorEstado = Mathf.Lerp(0.18f, 1f, LibertadCuerpo);
@@ -178,9 +199,23 @@ namespace PortSemblant.Personajes
         {
             esqueleto ??= new EsqueletoPersonaje(transform);
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
-            PoseArticulada cooptada = PoseCartelMundo4.Evaluar(tiempoInterno, reducir);
-            PoseArticulada propia = GestosMundo4.Evaluar(rol, tiempoInterno, semilla, reducir);
-            ultimaPose = PoseArticulada.MezclarPorCadena(cooptada, propia, LibertadManos, LibertadBrazos, LibertadCuerpo);
+            float libM = LibertadManos;
+            float libB = LibertadBrazos;
+            float libC = LibertadCuerpo;
+            if (libM <= 0f)
+            {
+                ultimaPose = PoseCartelMundo4.Evaluar(tiempoInterno, reducir);
+            }
+            else if (libC >= 1f)
+            {
+                ultimaPose = GestosMundo4.Evaluar(rol, tiempoInterno, semilla, reducir);
+            }
+            else
+            {
+                PoseArticulada cooptada = PoseCartelMundo4.Evaluar(tiempoInterno, reducir);
+                PoseArticulada propia = GestosMundo4.Evaluar(rol, tiempoInterno, semilla, reducir);
+                ultimaPose = PoseArticulada.MezclarPorCadena(cooptada, propia, libM, libB, libC);
+            }
 
             (float gravD, float gravI) = DatosRolMundo4.GravedadObjetos(rol);
             esqueleto.Aplicar(ultimaPose, miradaPechoActual, miradaCabezaActual, gravD, gravI);

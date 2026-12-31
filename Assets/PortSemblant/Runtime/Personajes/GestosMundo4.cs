@@ -137,9 +137,14 @@ namespace PortSemblant.Personajes
         public static PoseArticulada Evaluar(float tiempo, bool reducirMovimiento = false)
         {
             // Respiración mínima casi imperceptible y pulso mecánico exacto cada 2,2 s.
-            float respiro = reducirMovimiento ? 0f : Mathf.Sin(tiempo * 1.45f) * 0.7f;
-            float ciclo = Mathf.Repeat(tiempo, 2.2f);
-            float tiron = reducirMovimiento ? 0f : (ciclo < 0.24f ? Mathf.Sin(ciclo / 0.24f * Mathf.PI) * 2.2f : 0f);
+            float respiro = 0f;
+            float tiron = 0f;
+            if (!reducirMovimiento)
+            {
+                respiro = Mathf.Sin(tiempo * 1.45f) * 0.7f;
+                float ciclo = Mathf.Repeat(tiempo, 2.2f);
+                if (ciclo < 0.24f) tiron = Mathf.Sin(ciclo / 0.24f * Mathf.PI) * 2.2f;
+            }
 
             return new PoseArticulada
             {
@@ -186,11 +191,16 @@ namespace PortSemblant.Personajes
 
         public static PoseArticulada Evaluar(RolMundo4 rol, float tiempo, float semilla, bool reducirMovimiento = false)
         {
-            float amp = reducirMovimiento ? 0f : 1f;
-            float deriva = (Mathf.PerlinNoise(semilla * 1.73f, tiempo * 0.19f) * 2f - 1f) * amp;
-            float micro = (Mathf.PerlinNoise(semilla * 3.17f + 13.7f, tiempo * 0.54f) * 2f - 1f) * amp;
-            float pulso = Mathf.PerlinNoise(semilla * 5.21f + 4.3f, tiempo * 0.15f);
-            float act = Mathf.SmoothStep(0.22f, 0.72f, pulso) * amp;
+            float deriva = 0f;
+            float micro = 0f;
+            float act = 0f;
+            if (!reducirMovimiento)
+            {
+                deriva = Mathf.PerlinNoise(semilla * 1.73f, tiempo * 0.19f) * 2f - 1f;
+                micro = Mathf.PerlinNoise(semilla * 3.17f + 13.7f, tiempo * 0.54f) * 2f - 1f;
+                float pulso = Mathf.PerlinNoise(semilla * 5.21f + 4.3f, tiempo * 0.15f);
+                act = Mathf.SmoothStep(0.22f, 0.72f, pulso);
+            }
             float t = tiempo + semilla * 3.1f;
 
             return rol switch
@@ -550,7 +560,8 @@ namespace PortSemblant.Personajes
 
         static PoseArticulada RespaldoSelloAduana(float t, float d, float m, float a)
         {
-            float golpe = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t * 1.15f + d)), 3f) * a;
+            float s = Mathf.Max(0f, Mathf.Sin(t * 1.15f + d));
+            float golpe = s * s * s * a;
             return new PoseArticulada
             {
                 DesplazamientoCadera = new Vector3(-0.02f + 0.008f * d, 0.030f - 0.014f * golpe, 0f),

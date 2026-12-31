@@ -39,6 +39,7 @@ namespace PortSemblant.Marco
 
         Transform oyenteCacheado;
         MaterialPropertyBlock bloqueRestaurarImpreso;
+        bool sonidosSilenciados;
 
         public int OrdenMundo => ordenMundo;
         public string IdMundo => idMundo;
@@ -111,7 +112,13 @@ namespace PortSemblant.Marco
 
         void Update()
         {
-            if (Application.isPlaying) SincronizarSonido();
+            if (!Application.isPlaying) return;
+            if (!TieneColor)
+            {
+                if (!sonidosSilenciados) SilenciarSonidos();
+                return;
+            }
+            SincronizarSonido();
         }
 
         void OnDisable() => SilenciarSonidos();
@@ -147,6 +154,7 @@ namespace PortSemblant.Marco
             float presencia = Mathf.Clamp01(presenciaColor * presenciaDistancia);
 
             SonidoVivoPuesto activo = SonidoActivo;
+            sonidosSilenciados = false;
             if (sonidoUsoA) sonidoUsoA.Presencia = sonidoUsoA == activo ? presencia : 0f;
             if (sonidoUsoB) sonidoUsoB.Presencia = sonidoUsoB == activo ? presencia : 0f;
         }
@@ -272,6 +280,7 @@ namespace PortSemblant.Marco
 
         void SilenciarSonidos()
         {
+            sonidosSilenciados = true;
             if (sonidoUsoA) sonidoUsoA.Presencia = 0f;
             if (sonidoUsoB) sonidoUsoB.Presencia = 0f;
         }

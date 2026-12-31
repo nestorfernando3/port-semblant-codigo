@@ -230,9 +230,9 @@ namespace PortSemblant.Edicion
                 importador.importNormals = ModelImporterNormals.Import;
                 reimportar = true;
             }
-            if (importador.meshCompression != ModelImporterMeshCompression.Off)
+            if (importador.meshCompression != ModelImporterMeshCompression.Low)
             {
-                importador.meshCompression = ModelImporterMeshCompression.Off;
+                importador.meshCompression = ModelImporterMeshCompression.Low;
                 reimportar = true;
             }
             if (reimportar) importador.SaveAndReimport();
@@ -258,7 +258,7 @@ namespace PortSemblant.Edicion
             {
                 smr.sharedMaterials = MapearMateriales(smr.sharedMaterials, mats);
                 smr.quality = SkinQuality.Bone4;
-                smr.updateWhenOffscreen = true;
+                smr.updateWhenOffscreen = false;
                 smr.forceMatrixRecalculationPerRender = true;
                 totalHuesos += smr.bones != null ? smr.bones.Length : 0;
                 if (smr.sharedMesh)

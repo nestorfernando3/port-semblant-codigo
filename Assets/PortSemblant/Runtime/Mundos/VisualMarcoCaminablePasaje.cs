@@ -96,6 +96,12 @@ namespace PortSemblant.Mundos
             anilloUso.gameObject.SetActive(false);
         }
 
+        bool estabaVisibleMarco = true;
+        bool anilloUsoInicializado;
+        Vector3 ultPosUsoAnillo;
+        float ultRadioUsoAnillo = -1f;
+        bool ultContrasteUsoAnillo;
+
         public void ActualizarVisual(
             MarcoCaminablePasaje marco,
             bool visible,
@@ -107,11 +113,16 @@ namespace PortSemblant.Mundos
 
             if (!visible || marco == null || !marco.Activo)
             {
-                FijarLineasActivas(false);
-                if (contenedorRecorte) contenedorRecorte.gameObject.SetActive(false);
-                if (anilloUso) anilloUso.gameObject.SetActive(false);
+                if (estabaVisibleMarco)
+                {
+                    estabaVisibleMarco = false;
+                    FijarLineasActivas(false);
+                    if (contenedorRecorte && contenedorRecorte.gameObject.activeSelf) contenedorRecorte.gameObject.SetActive(false);
+                    if (anilloUso && anilloUso.gameObject.activeSelf) anilloUso.gameObject.SetActive(false);
+                }
                 return;
             }
+            estabaVisibleMarco = true;
 
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             bool contraste = OpcionesDelJuego.Contraste == ContrasteDeTinta.Alto;
@@ -165,7 +176,8 @@ namespace PortSemblant.Mundos
 
             // Recorte lateral de la Silueta: banda plana impresa en el suelo + barra vertical en la línea de corte.
             bool hayRecorte = marco.ObtenerEsquinasRecorteMundo(AlturaSuelo + 0.015f, esquinasRecorte);
-            contenedorRecorte.gameObject.SetActive(hayRecorte);
+            if (contenedorRecorte.gameObject.activeSelf != hayRecorte)
+                contenedorRecorte.gameObject.SetActive(hayRecorte);
             if (hayRecorte)
             {
                 Vector3 centroRec = (esquinasRecorte[0] + esquinasRecorte[1] + esquinasRecorte[2] + esquinasRecorte[3]) * 0.25f;
@@ -189,21 +201,32 @@ namespace PortSemblant.Mundos
 
             // Indicador sin texto de qué persona preside la toma en la rotonda.
             bool mostrarUso = posicionUsoDestacado.HasValue;
-            anilloUso.gameObject.SetActive(mostrarUso);
+            if (anilloUso.gameObject.activeSelf != mostrarUso)
+                anilloUso.gameObject.SetActive(mostrarUso);
             if (mostrarUso)
             {
                 Vector3 c = posicionUsoDestacado.Value;
                 c.y = AlturaSuelo + 0.03f;
                 float radio = usarColorUsoTaller ? 1.05f : 0.92f;
-                for (int i = 0; i < ptsAnillo.Length; i++)
+                if (!anilloUsoInicializado ||
+                    (c - ultPosUsoAnillo).sqrMagnitude > 1e-6f ||
+                    Mathf.Abs(radio - ultRadioUsoAnillo) > 0.001f ||
+                    contraste != ultContrasteUsoAnillo)
                 {
-                    float ang = (i / (float)(ptsAnillo.Length - 1)) * Mathf.PI * 2f;
-                    ptsAnillo[i] = new Vector3(c.x + Mathf.Cos(ang) * radio, c.y, c.z + Mathf.Sin(ang) * radio);
+                    anilloUsoInicializado = true;
+                    ultPosUsoAnillo = c;
+                    ultRadioUsoAnillo = radio;
+                    ultContrasteUsoAnillo = contraste;
+                    for (int i = 0; i < ptsAnillo.Length; i++)
+                    {
+                        float ang = (i / (float)(ptsAnillo.Length - 1)) * Mathf.PI * 2f;
+                        ptsAnillo[i] = new Vector3(c.x + Mathf.Cos(ang) * radio, c.y, c.z + Mathf.Sin(ang) * radio);
+                    }
+                    lineaAnilloUso.startWidth = contraste ? 0.14f : 0.095f;
+                    lineaAnilloUso.endWidth = lineaAnilloUso.startWidth;
+                    lineaAnilloUso.SetPositions(ptsAnillo);
                 }
-                lineaAnilloUso.enabled = true;
-                lineaAnilloUso.startWidth = contraste ? 0.14f : 0.095f;
-                lineaAnilloUso.endWidth = lineaAnilloUso.startWidth;
-                lineaAnilloUso.SetPositions(ptsAnillo);
+                if (!lineaAnilloUso.enabled) lineaAnilloUso.enabled = true;
             }
         }
 

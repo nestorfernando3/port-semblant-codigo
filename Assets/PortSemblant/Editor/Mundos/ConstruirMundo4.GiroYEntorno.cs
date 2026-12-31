@@ -503,8 +503,9 @@ namespace PortSemblant.Edicion.Mundos
 
             // 6. POLVO EN EL SUELO Y UN ÚNICO CAMINO DE PISADAS entrando del sur, rodeando el escritorio y saliendo al balcón.
             Transform rastro = MaterialesBase.Contenedor("CaminoDePisadasOficina", oficina);
-            MaterialesBase.Caja("MantoPolvoSuelo", rastro, 0.0f, 0.008f, 0.10f, 10.2f, 0.012f, 6.6f, matPolvoOficina, false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("MantoPolvoSuelo", rastro, 0.0f, 0.008f, 0.10f, 10.2f, 0.012f, 6.6f, matPolvoOficina, false));
 
+            Transform pisadas = MaterialesBase.Contenedor("PisadasPolvo", rastro);
             Vector2[] puntosCamino =
             {
                 new(0.2f, -3.2f), new(0.1f, -2.5f), new(-0.4f, -2.1f), new(-0.9f, -1.6f),
@@ -520,10 +521,12 @@ namespace PortSemblant.Edicion.Mundos
                 Vector2 perp = new Vector2(-dir.y, dir.x).normalized;
                 float lado = (i % 2 == 0) ? -0.15f : 0.15f;
                 Vector2 posP = p + perp * lado;
-                Transform huella = MaterialesBase.Caja("PisadaPolvo_" + i, rastro,
+                Transform huella = MaterialesBase.Caja("PisadaPolvo_" + i, pisadas,
                     posP.x, 0.017f, posP.y, 0.14f, 0.01f, 0.28f, m.Oscuro, false);
                 huella.localRotation = Quaternion.Euler(0f, yaw, 0f);
             }
+            OptimizadorEscenas46.ApagarSombraEn(pisadas);
+            OptimizadorEscenas46.CombinarPorZonas("CiudadAlta", "PisadasOficinaM4", pisadas, pisadas.GetComponentsInChildren<MeshFilter>(false), _ => "P", contenedorLotes: pisadas, limpiarSobrantes: true);
         }
 
         // (ConstruirBalconYCiudadTendida está en ConstruirMundo4.CiudadTendida.cs.)
@@ -660,11 +663,11 @@ namespace PortSemblant.Edicion.Mundos
             {
                 matVidrio = new Material(shVidrio);
                 AssetDatabase.CreateAsset(matVidrio, rutaMat);
+                matVidrio.shader = shVidrio;
+                matVidrio.SetColor("_Color", new Color(0.86f, 0.85f, 0.80f, 0.12f));
+                matVidrio.SetFloat("_Brillo", 0.11f);
+                EditorUtility.SetDirty(matVidrio);
             }
-            matVidrio.shader = shVidrio;
-            matVidrio.SetColor("_Color", new Color(0.86f, 0.85f, 0.80f, 0.12f));
-            matVidrio.SetFloat("_Brillo", 0.11f);
-            EditorUtility.SetDirty(matVidrio);
 
             foreach (Renderer r in pabellon.GetComponentsInChildren<Renderer>(true))
             {
@@ -712,6 +715,7 @@ namespace PortSemblant.Edicion.Mundos
             Directory.CreateDirectory(CarpetaMallasMundo4);
             string ruta = CarpetaMallasMundo4 + "Malla_HojaImpresa.asset";
             Mesh malla = AssetDatabase.LoadAssetAtPath<Mesh>(ruta);
+            if (malla && malla.vertexCount > 0) return malla;
             bool crear = !malla;
             if (crear) malla = new Mesh { name = "Malla_HojaImpresa" };
             else malla.Clear();
@@ -788,11 +792,11 @@ namespace PortSemblant.Edicion.Mundos
 
             Transform hojaIzq = MaterialesBase.Contenedor("HojaIzquierda", salida);
             hojaIzq.localPosition = new Vector3(-3.15f, 0f, 0f);
-            ConstruirHojaRejaSalida(hojaIzq, 1f, hierro);
+            ConstruirHojaRejaSalida(hojaIzq, 1f, hierro, "Izq");
 
             Transform hojaDer = MaterialesBase.Contenedor("HojaDerecha", salida);
             hojaDer.localPosition = new Vector3(3.15f, 0f, 0f);
-            ConstruirHojaRejaSalida(hojaDer, -1f, hierro);
+            ConstruirHojaRejaSalida(hojaDer, -1f, hierro, "Der");
 
             var bloqueoGo = new GameObject("BloqueoSalida");
             bloqueoGo.layer = OclusionCamara.CapaIgnorarRayos;
@@ -810,6 +814,8 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Pieza(PrimitiveType.Sphere, "MedallonFondoBanco", pintUmbral, Vector3.zero, new Vector3(1.18f, 0.60f, 0.14f), m.Papel, false);
             MaterialesBase.Caja("MedallonPlacaBancoI", pintUmbral, -0.22f, 0f, -0.08f, 0.30f, 0.20f, 0.03f, m.Tinta, false);
             MaterialesBase.Caja("MedallonPlacaBancoD", pintUmbral, 0.22f, 0f, -0.08f, 0.30f, 0.20f, 0.03f, m.Tinta, false);
+            OptimizadorEscenas46.ApagarSombraEn(pintUmbral);
+            OptimizadorEscenas46.CombinarPorZonas("CiudadAlta", "MedallonM4_Umbral", pintUmbral, pintUmbral.GetComponentsInChildren<MeshFilter>(false), _ => "M", contenedorLotes: pintUmbral, limpiarSobrantes: true);
             pintUmbral.gameObject.SetActive(false);
 
             GameObject imp = MaterialesBase.Lamina(MaterialesBase.Caja("MedallonImpreso_nombre-ciudad", salida, 1.15f, 5.5f, -0.28f, 0.86f, 0.59f, 0.06f, m.Impreso, false), "medallon", haciaAtras: true).gameObject;
@@ -820,6 +826,8 @@ namespace PortSemblant.Edicion.Mundos
                 .localRotation = Quaternion.Euler(0f, 0f, 5f);
             MaterialesBase.Caja("MedallonNombreB", pintClave, 0.06f, -0.10f, -0.09f, 0.62f, 0.09f, 0.03f, m.Tinta, false)
                 .localRotation = Quaternion.Euler(0f, 0f, -5f);
+            OptimizadorEscenas46.ApagarSombraEn(pintClave);
+            OptimizadorEscenas46.CombinarPorZonas("CiudadAlta", "MedallonM4_Clave", pintClave, pintClave.GetComponentsInChildren<MeshFilter>(false), _ => "M", contenedorLotes: pintClave, limpiarSobrantes: true);
             GameObject pint = pintClave.gameObject;
             pint.SetActive(false);
 
@@ -831,9 +839,9 @@ namespace PortSemblant.Edicion.Mundos
 
             InstanciarPrefabMundo4("Fachada_Ciudad_Alta", salida, new Vector3(-6.2f, -0.35f, 8.2f), 90f, "FachadaSalidaIzq", conColision: false);
             InstanciarPrefabMundo4("Fachada_Ciudad_Alta", salida, new Vector3(6.2f, -0.35f, 8.6f), -90f, "FachadaSalidaDer", conColision: false);
-            InstanciarPrefabMundo4("Fachada_Ciudad_Alta", salida, new Vector3(-5.8f, -1.6f, 16.5f), 82f, "FachadaFondoBarrioIzq", conColision: false);
-            InstanciarPrefabMundo4("Fachada_Ciudad_Alta", salida, new Vector3(5.8f, -1.6f, 16.8f), -82f, "FachadaFondoBarrioDer", conColision: false);
-            InstanciarPrefabMundo4("Escalinata_Tramo", salida, new Vector3(0f, -1.5f, 12.6f), 180f, "BajadaBarrioViejo", conColision: false);
+            InstanciarPrefabMundo4("Fachada_Ciudad_Alta", salida, new Vector3(-5.8f, -1.6f, 16.5f), 82f, "FachadaFondoBarrioIzq", conColision: false, proyectarSombra: false);
+            InstanciarPrefabMundo4("Fachada_Ciudad_Alta", salida, new Vector3(5.8f, -1.6f, 16.8f), -82f, "FachadaFondoBarrioDer", conColision: false, proyectarSombra: false);
+            InstanciarPrefabMundo4("Escalinata_Tramo", salida, new Vector3(0f, -1.5f, 12.6f), 180f, "BajadaBarrioViejo", conColision: false, proyectarSombra: false);
             FabricaDeModelos.Farol(salida, new Vector3(-3.6f, 0f, 4.2f), 110f, conColision: false);
             FabricaDeModelos.Farol(salida, new Vector3(3.6f, 0f, 4.4f), -110f, conColision: false);
 
@@ -842,7 +850,7 @@ namespace PortSemblant.Edicion.Mundos
             compSalida.ConfigurarDestino("BarrioViejo", enDireccionLocal: true, distLocal: 1.4f, anchoLocal: 4.0f);
         }
 
-        static void ConstruirHojaRejaSalida(Transform pivote, float direccion, Material hierro)
+        static void ConstruirHojaRejaSalida(Transform pivote, float direccion, Material hierro, string sufijo)
         {
             const float ancho = 3.05f;
             MaterialesBase.Caja("BarraSup", pivote, direccion * ancho * 0.5f, 3.6f, 0f, ancho, 0.12f, 0.10f, hierro, false);
@@ -850,6 +858,7 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Caja("BarraInf", pivote, direccion * ancho * 0.5f, 0.25f, 0f, ancho, 0.12f, 0.10f, hierro, false);
             for (int i = 0; i <= 5; i++)
                 MaterialesBase.Caja("Barrote_" + i, pivote, direccion * (0.2f + i * 0.53f), 1.95f, 0f, 0.08f, 3.6f, 0.08f, hierro, false);
+            OptimizadorEscenas46.CombinarPorZonas("CiudadAlta", "HojaRejaM4_" + sufijo, pivote, pivote.GetComponentsInChildren<MeshFilter>(false), _ => sufijo, contenedorLotes: pivote, limpiarSobrantes: true);
         }
     }
 }

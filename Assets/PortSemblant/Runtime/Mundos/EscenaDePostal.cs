@@ -439,6 +439,7 @@ namespace PortSemblant.Mundos
         void Update()
         {
             if (!Application.isPlaying) return;
+            if (!camaraAcercadaActiva && estado != EstadoEscenaPostal.EnCurso) return;
             if (EstaPausadaPorMenu()) return;
 
             if (camaraAcercadaActiva)
@@ -1984,9 +1985,32 @@ namespace PortSemblant.Mundos
             ActualizarSegmentosTrazo(segmentosTrazo2, 0f);
         }
 
-        static void ActivarRenderersDe(Transform raiz, bool activo)
+        Renderer[] renderersParteFotografoCache;
+        Transform parteFotografoCacheRef;
+        bool? estadoRenderersFotografoCache;
+        static readonly string[] NombresTrozosIntermedios = { "TrozoPintadoFotografo", "TrozoPintadoTelon", "TrozoPintadoCarga" };
+        Transform[] trozosIntermediosCache;
+        Transform planoPostalCacheRef;
+        bool simulacroBuscado;
+
+        void ActivarRenderersDe(Transform raiz, bool activo)
         {
             if (!raiz) return;
+            if (raiz == parteFotografo)
+            {
+                if (parteFotografoCacheRef != raiz || renderersParteFotografoCache == null)
+                {
+                    parteFotografoCacheRef = raiz;
+                    renderersParteFotografoCache = raiz.GetComponentsInChildren<Renderer>(true);
+                    estadoRenderersFotografoCache = null;
+                }
+                if (estadoRenderersFotografoCache.HasValue && estadoRenderersFotografoCache.Value == activo)
+                    return;
+                estadoRenderersFotografoCache = activo;
+                for (int i = 0; i < renderersParteFotografoCache.Length; i++)
+                    if (renderersParteFotografoCache[i]) renderersParteFotografoCache[i].enabled = activo;
+                return;
+            }
             foreach (Renderer r in raiz.GetComponentsInChildren<Renderer>(true))
                 if (r) r.enabled = activo;
         }
@@ -2019,9 +2043,16 @@ namespace PortSemblant.Mundos
         void OcultarTrozosIntermediosDelPlano()
         {
             if (!planoPostal) return;
-            foreach (string nombre in new[] { "TrozoPintadoFotografo", "TrozoPintadoTelon", "TrozoPintadoCarga" })
+            if (planoPostalCacheRef != planoPostal || trozosIntermediosCache == null)
             {
-                Transform tr = planoPostal.Find(nombre);
+                planoPostalCacheRef = planoPostal;
+                trozosIntermediosCache = new Transform[NombresTrozosIntermedios.Length];
+                for (int i = 0; i < NombresTrozosIntermedios.Length; i++)
+                    trozosIntermediosCache[i] = planoPostal.Find(NombresTrozosIntermedios[i]);
+            }
+            for (int i = 0; i < trozosIntermediosCache.Length; i++)
+            {
+                Transform tr = trozosIntermediosCache[i];
                 if (tr && tr.gameObject.activeSelf) tr.gameObject.SetActive(false);
             }
         }
@@ -2055,7 +2086,11 @@ namespace PortSemblant.Mundos
 
         void SilenciarSimulacroSiExiste()
         {
-            if (!simulacroCache) simulacroCache = GetComponentInChildren<SonidoSimulacro>(true);
+            if (!simulacroBuscado)
+            {
+                simulacroBuscado = true;
+                simulacroCache = GetComponentInChildren<SonidoSimulacro>(true);
+            }
             if (simulacroCache && simulacroCache.EstaSonando) simulacroCache.Detener();
         }
 

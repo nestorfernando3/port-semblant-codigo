@@ -41,12 +41,16 @@ namespace PortSemblant.Muelle
         EsqueletoPersonaje esqA;
         EsqueletoPersonaje esqB;
         MenuDePartida menuCache;
+        float siguienteBusquedaMenu;
+        Camera camCache;
         MaterialPropertyBlock bloqueContrastePlacas;
 
         bool activo;
         int indiceUsoActual = -1;
         float tiempoInterno;
         float distanciaManoAtril = -1f;
+        bool poseReducidaAplicada;
+        const float DistanciaDormirTramoCuad = 38f * 38f;
 
         public bool EstadoActivoRegreso => activo;
         public int IndiceUsoRegreso => indiceUsoActual;
@@ -96,9 +100,25 @@ namespace PortSemblant.Muelle
         void LateUpdate()
         {
             if (!Application.isPlaying || !activo) return;
-            if (!EstaPausado() && !OpcionesDelJuego.ReducirMovimiento)
-                tiempoInterno += Mathf.Min(Time.deltaTime, 0.1f);
-            AplicarComposicionActual(OpcionesDelJuego.ReducirMovimiento ? 0f : tiempoInterno);
+            if (EstaPausado()) return;
+            bool reducir = OpcionesDelJuego.ReducirMovimiento;
+            if (reducir)
+            {
+                if (!poseReducidaAplicada)
+                {
+                    AplicarComposicionActual(0f);
+                    poseReducidaAplicada = true;
+                }
+                return;
+            }
+            poseReducidaAplicada = false;
+
+            if (!camCache || !camCache.isActiveAndEnabled) camCache = Camera.main;
+            if (camCache && (camCache.transform.position - transform.position).sqrMagnitude > DistanciaDormirTramoCuad)
+                return;
+
+            tiempoInterno += Mathf.Min(Time.deltaTime, 0.1f);
+            AplicarComposicionActual(tiempoInterno);
         }
 
         public void AsegurarEstadoBaseRegreso()
@@ -129,8 +149,11 @@ namespace PortSemblant.Muelle
             activo = true;
             indiceUsoActual = usoResuelto;
             tiempoInterno = 0f;
+            poseReducidaAplicada = false;
 
+            AplicarContrastePlacas(usoResuelto == 1);
             AplicarComposicionActual(0f);
+            poseReducidaAplicada = OpcionesDelJuego.ReducirMovimiento;
         }
 
         public void RestaurarEstadoBaseRegreso()
@@ -139,6 +162,7 @@ namespace PortSemblant.Muelle
             activo = false;
             indiceUsoActual = -1;
             tiempoInterno = 0f;
+            poseReducidaAplicada = false;
             distanciaManoAtril = -1f;
 
             if (esqA != null) IkManosIntercambio.FijarEscalaObjetosPropios(esqA, 1f, 1f);
@@ -166,13 +190,11 @@ namespace PortSemblant.Muelle
             float pulso = reducir ? 0f : Mathf.Sin(t * 1.15f);
             float pulsoB = reducir ? 0f : Mathf.Sin(t * 1.35f + 1.4f);
 
-            vozAuxiliarA.gameObject.SetActive(true);
-            vozAuxiliarB.gameObject.SetActive(true);
+            if (!vozAuxiliarA.gameObject.activeSelf) vozAuxiliarA.gameObject.SetActive(true);
+            if (!vozAuxiliarB.gameObject.activeSelf) vozAuxiliarB.gameObject.SetActive(true);
 
             esqA ??= new EsqueletoPersonaje(vozAuxiliarA);
             esqB ??= new EsqueletoPersonaje(vozAuxiliarB);
-
-            AplicarContrastePlacas(esPlaza);
 
             if (!esPlaza)
             {
@@ -332,7 +354,11 @@ namespace PortSemblant.Muelle
 
         bool EstaPausado()
         {
-            if (!menuCache) menuCache = FindAnyObjectByType<MenuDePartida>();
+            if (!menuCache && Time.unscaledTime >= siguienteBusquedaMenu)
+            {
+                siguienteBusquedaMenu = Time.unscaledTime + 0.5f;
+                menuCache = FindAnyObjectByType<MenuDePartida>();
+            }
             return menuCache && menuCache.Abierto;
         }
 

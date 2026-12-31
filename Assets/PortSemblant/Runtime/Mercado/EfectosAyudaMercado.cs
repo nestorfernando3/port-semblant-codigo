@@ -255,17 +255,14 @@ namespace PortSemblant.Mercado
 
         void LimpiarRenderersPulso()
         {
+            float valorRestaurado = (tirablePulso && tirablePulso.Resaltada) ? 1f : 0f;
             for (int i = 0; i < renderersActivos.Count; i++)
             {
                 RendererResaltado item = renderersActivos[i];
                 if (!item.Rend) continue;
-                item.Rend.SetPropertyBlock(null);
-                if (tirablePulso && tirablePulso.Resaltada)
-                {
-                    item.Rend.GetPropertyBlock(bloque);
-                    bloque.SetFloat(IdResalteTinta, 1f);
-                    item.Rend.SetPropertyBlock(bloque);
-                }
+                item.Rend.GetPropertyBlock(bloque);
+                bloque.SetFloat(IdResalteTinta, valorRestaurado);
+                item.Rend.SetPropertyBlock(bloque);
             }
             renderersActivos.Clear();
         }

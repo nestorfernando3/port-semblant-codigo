@@ -150,6 +150,12 @@ namespace PortSemblant.Juego
                 {
                     // Un solo balanceo: el esqueleto anima el gesto y la raíz solo traslada al puesto propio.
                     Quaternion rot = Quaternion.Euler(0f, destinoGiro, 0f);
+                    if ((transform.localPosition - destinoPos).sqrMagnitude < 1e-8f
+                        && Mathf.Abs(Quaternion.Dot(transform.localRotation, rot)) > 0.999999f)
+                    {
+                        // En su puesto no se reescribe nada, pero sigue atento: otras escenas lo mueven y debe poder volver.
+                        return;
+                    }
                     transform.localPosition = Vector3.Lerp(transform.localPosition, destinoPos, 1f - Mathf.Exp(-4f * Time.deltaTime));
                     transform.localRotation = Quaternion.Slerp(transform.localRotation, rot, 1f - Mathf.Exp(-4f * Time.deltaTime));
                 }
@@ -168,15 +174,28 @@ namespace PortSemblant.Juego
             else
             {
                 // Pose de cartel: con esqueleto la raíz no se balancea; sin él repite el vaivén mecánico.
+                if (tieneEsqueleto)
+                {
+                    Quaternion rot = Quaternion.Euler(0f, destinoGiro, 0f);
+                    if ((transform.localPosition - destinoPos).sqrMagnitude < 1e-8f
+                        && Mathf.Abs(Quaternion.Dot(transform.localRotation, rot)) > 0.999999f)
+                    {
+                        // En su puesto no se reescribe nada, pero sigue atento: otras escenas lo mueven y debe poder volver.
+                        return;
+                    }
+                    transform.localPosition = Vector3.Lerp(transform.localPosition, destinoPos, 1f - Mathf.Exp(-6f * Time.deltaTime));
+                    transform.localRotation = Quaternion.Slerp(transform.localRotation, rot, 1f - Mathf.Exp(-8f * Time.deltaTime));
+                    return;
+                }
                 float inclinacion = 0f;
-                if (!tieneEsqueleto && !OpcionesDelJuego.ReducirMovimiento)
+                if (!OpcionesDelJuego.ReducirMovimiento)
                 {
                     float ciclo = Mathf.Repeat(Time.time, 2.2f);
                     inclinacion = ciclo < 0.25f ? Mathf.Sin(ciclo / 0.25f * Mathf.PI) * 5f : 0f;
                 }
-                Quaternion rot = Quaternion.Euler(inclinacion, destinoGiro, 0f);
+                Quaternion rotCap = Quaternion.Euler(inclinacion, destinoGiro, 0f);
                 transform.localPosition = Vector3.Lerp(transform.localPosition, destinoPos, 1f - Mathf.Exp(-6f * Time.deltaTime));
-                transform.localRotation = Quaternion.Slerp(transform.localRotation, rot, 1f - Mathf.Exp(-8f * Time.deltaTime));
+                transform.localRotation = Quaternion.Slerp(transform.localRotation, rotCap, 1f - Mathf.Exp(-8f * Time.deltaTime));
             }
         }
     }

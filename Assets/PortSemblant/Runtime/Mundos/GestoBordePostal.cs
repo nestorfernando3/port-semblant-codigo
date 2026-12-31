@@ -43,6 +43,15 @@ namespace PortSemblant.Mundos
         Vector3 posBaseBorde;
         Vector3 posBaseAncla;
         bool baseGuardada;
+        Transform anillaBordeCache;
+        bool anillaBordeBuscada;
+        Transform objDNinaCache;
+        Transform objINinaCache;
+        bool desplazamientoAplicado;
+        bool ultimoMostrarBorde;
+        float ultimoUDesplazamiento = -1f;
+        float ultimaFaseSaludoAplicada = -1f;
+        bool ultimoReducirBorde;
         float aperturaTirada;
         float faseSaludo;
         bool tirando;
@@ -141,6 +150,20 @@ namespace PortSemblant.Mundos
                 return;
             }
 
+            if (!signo || !signo.EstaRehecho)
+            {
+                if (tirando || aperturaTirada > 0f || !desplazamientoAplicado || ultimoMostrarBorde)
+                {
+                    tirando = false;
+                    alternadoAbierto = false;
+                    sonidoEnCurso = false;
+                    aperturaTirada = 0f;
+                    SoltarHiloSiPropio();
+                    AplicarDesplazamiento(0f, forzarVisibleBorde: false);
+                }
+                return;
+            }
+
             bool disp = ComprobarDisponible();
             bool esRaton = accionTirar?.activeControl?.device is Mouse;
             bool punteroEnUi = esRaton && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
@@ -224,12 +247,30 @@ namespace PortSemblant.Mundos
         {
             bool mostrarBorde = forzarVisibleBorde
                 || (signo && signo.EstaRehecho && (!escenaPostal || escenaPostal.Estado == EstadoEscenaPostal.FinalFijo));
-            float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u));
+            float uClamped = Mathf.Clamp01(u);
+            bool reducir = OpcionesDelJuego.ReducirMovimiento;
+            bool revelar = mostrarBorde && uClamped > 0.06f;
+
+            if (desplazamientoAplicado &&
+                mostrarBorde == ultimoMostrarBorde &&
+                Mathf.Abs(uClamped - ultimoUDesplazamiento) < 0.0001f &&
+                reducir == ultimoReducirBorde &&
+                (!revelar || Mathf.Abs(faseSaludo - ultimaFaseSaludoAplicada) < 0.0001f))
+                return;
+
+            desplazamientoAplicado = true;
+            ultimoMostrarBorde = mostrarBorde;
+            ultimoUDesplazamiento = uClamped;
+            ultimoReducirBorde = reducir;
+            ultimaFaseSaludoAplicada = faseSaludo;
+
+            float s = Mathf.SmoothStep(0f, 1f, uClamped);
 
             if (bordeDesplazable)
             {
-                bordeDesplazable.gameObject.SetActive(mostrarBorde);
-                if (baseGuardada)
+                if (bordeDesplazable.gameObject.activeSelf != mostrarBorde)
+                    bordeDesplazable.gameObject.SetActive(mostrarBorde);
+                if (mostrarBorde && baseGuardada)
                 {
                     bordeDesplazable.localPosition = posBaseBorde + desplazamientoMaximoLocal * s;
                     // Al correrse la cortina hacia el lateral se recoge suavemente en sus pliegues.
@@ -239,18 +280,23 @@ namespace PortSemblant.Mundos
 
             if (puntoAnclaBorde)
             {
-                Transform anilla = bordeDesplazable ? bordeDesplazable.Find("AnillaBordeGesto") : null;
-                if (anilla)
-                    puntoAnclaBorde.position = anilla.position;
+                if (!anillaBordeBuscada && bordeDesplazable)
+                {
+                    anillaBordeBuscada = true;
+                    anillaBordeCache = bordeDesplazable.Find("AnillaBordeGesto");
+                }
+                if (anillaBordeCache)
+                    puntoAnclaBorde.position = anillaBordeCache.position;
                 else if (baseGuardada)
                     puntoAnclaBorde.localPosition = posBaseAncla + desplazamientoMaximoLocal * s;
             }
 
             if (elementoOcultoExterior)
             {
-                bool revelar = mostrarBorde && s > 0.06f;
-                elementoOcultoExterior.gameObject.SetActive(revelar);
-                if (revelar)
+                bool revelarReal = mostrarBorde && s > 0.06f;
+                if (elementoOcultoExterior.gameObject.activeSelf != revelarReal)
+                    elementoOcultoExterior.gameObject.SetActive(revelarReal);
+                if (revelarReal)
                     AplicarPoseNina();
             }
         }
@@ -258,15 +304,18 @@ namespace PortSemblant.Mundos
         void AplicarPoseNina()
         {
             if (!raizNinaSaludando) return;
-            esqueletoNina ??= new EsqueletoPersonaje(raizNinaSaludando);
+            if (esqueletoNina == null)
+            {
+                esqueletoNina = new EsqueletoPersonaje(raizNinaSaludando);
+                objDNinaCache = esqueletoNina.ObtenerTransform("Objeto.D");
+                objINinaCache = esqueletoNina.ObtenerTransform("Objeto.I");
+                if (objDNinaCache) objDNinaCache.localScale = Vector3.one * 0.001f;
+                if (objINinaCache) objINinaCache.localScale = Vector3.one * 0.001f;
+            }
             bool reducir = OpcionesDelJuego.ReducirMovimiento;
             PoseArticulada pose = GestosMundo3.EvaluarNinaSentadaSaludando(faseSaludo, reducir);
             esqueletoNina.Aplicar(pose, Vector3.zero, Vector3.zero, 0f, 0f);
             GestosMundo3.AplicarIKSaludoNina(esqueletoNina, raizNinaSaludando, faseSaludo, reducir);
-            Transform objD = esqueletoNina.ObtenerTransform("Objeto.D");
-            if (objD) objD.localScale = Vector3.one * 0.001f;
-            Transform objI = esqueletoNina.ObtenerTransform("Objeto.I");
-            if (objI) objI.localScale = Vector3.one * 0.001f;
         }
 
         void FijarHilo(bool anclar)

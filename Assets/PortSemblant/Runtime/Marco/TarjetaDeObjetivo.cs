@@ -46,6 +46,7 @@ namespace PortSemblant.Marco
         UnityEngine.UI.Image imagenAro;
         RectTransform puntaBorde;
         UnityEngine.UI.Image imagenPunta;
+        Camera camCacheada;
 
         float tiempoSinCambios;
         bool encogida;
@@ -278,9 +279,12 @@ namespace PortSemblant.Marco
             if (grupoTarjeta)
             {
                 float alfaObjetivo = compacta ? (alto ? 0.94f : 0.84f) : 1f;
-                grupoTarjeta.alpha = OpcionesDelJuego.ReducirMovimiento
-                    ? alfaObjetivo
-                    : Mathf.MoveTowards(grupoTarjeta.alpha, alfaObjetivo, Time.unscaledDeltaTime * 5f);
+                if (!Mathf.Approximately(grupoTarjeta.alpha, alfaObjetivo))
+                {
+                    grupoTarjeta.alpha = OpcionesDelJuego.ReducirMovimiento
+                        ? alfaObjetivo
+                        : Mathf.MoveTowards(grupoTarjeta.alpha, alfaObjetivo, Time.unscaledDeltaTime * 5f);
+                }
             }
 
             string textoAyuda = TextoDeAyuda(claveAhora);
@@ -395,7 +399,9 @@ namespace PortSemblant.Marco
                 return;
             }
 
-            Camera cam = gestor.Camara ? gestor.Camara.GetComponent<Camera>() : Camera.main;
+            if (!camCacheada)
+                camCacheada = gestor.Camara ? gestor.Camara.GetComponent<Camera>() : Camera.main;
+            Camera cam = camCacheada;
             if (!cam)
             {
                 OcultarAro();
@@ -405,7 +411,8 @@ namespace PortSemblant.Marco
             Vector3 vp = cam.WorldToViewportPoint(lugar.position);
             bool dentro = vp.z > 0.05f && vp.x >= 0.045f && vp.x <= 0.955f && vp.y >= 0.06f && vp.y <= 0.94f;
             aroEnBorde = !dentro;
-            aroTransform.gameObject.SetActive(true);
+            if (!aroTransform.gameObject.activeSelf)
+                aroTransform.gameObject.SetActive(true);
 
             Rect rectLienzo = ((RectTransform)lienzo.transform).rect;
             Vector2 puntoVp;
@@ -441,14 +448,19 @@ namespace PortSemblant.Marco
                 anguloGrados = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
             }
 
-            aroTransform.anchoredPosition = new Vector2(puntoVp.x * rectLienzo.width, puntoVp.y * rectLienzo.height);
+            Vector2 posAro = new(puntoVp.x * rectLienzo.width, puntoVp.y * rectLienzo.height);
+            if ((aroTransform.anchoredPosition - posAro).sqrMagnitude > 0.01f)
+                aroTransform.anchoredPosition = posAro;
             float respira = OpcionesDelJuego.ReducirMovimiento ? 0f : Mathf.Sin(Time.unscaledTime * 3.1f);
             float tamBase = aroEnBorde ? 58f : 76f;
-            aroTransform.sizeDelta = Vector2.one * (tamBase + respira * 5f);
+            Vector2 tamAro = Vector2.one * (tamBase + respira * 5f);
+            if ((aroTransform.sizeDelta - tamAro).sqrMagnitude > 0.01f)
+                aroTransform.sizeDelta = tamAro;
 
             if (puntaBorde)
             {
-                puntaBorde.gameObject.SetActive(aroEnBorde);
+                if (puntaBorde.gameObject.activeSelf != aroEnBorde)
+                    puntaBorde.gameObject.SetActive(aroEnBorde);
                 if (aroEnBorde)
                 {
                     float rad = anguloGrados * Mathf.Deg2Rad;
@@ -462,7 +474,7 @@ namespace PortSemblant.Marco
         void OcultarAro()
         {
             aroEnBorde = false;
-            if (aroTransform) aroTransform.gameObject.SetActive(false);
+            if (aroTransform && aroTransform.gameObject.activeSelf) aroTransform.gameObject.SetActive(false);
         }
 
         IObjetivoDeBarrio BuscarObjetivoPropioEnEscena()

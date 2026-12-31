@@ -72,6 +72,7 @@ namespace PortSemblant.Mercado
         readonly List<EstadoBusquedaAbierta> bufferEstadosBusquedas = new(5);
         readonly List<PizarraDePuesto> pizarras = new(5);
         readonly Dictionary<string, float> relojVozPuesto = new(StringComparer.Ordinal);
+        readonly Dictionary<string, Transform> anclasVendedorPorPuesto = new(StringComparer.Ordinal);
         readonly List<string> bufferClavesVoz = new(8);
         Action<CompradorDelMercado, PuestoMercadoJuego> alEvaluarVisita;
         Action<CompradorDelMercado> alAsignarCiclo;
@@ -110,6 +111,9 @@ namespace PortSemblant.Mercado
         bool anclaHiloPropia;
         bool atraccionHiloPropia;
         bool estuvoEnManchaFrameAnterior;
+        bool limpiadoFueraDeMundo1;
+        bool algunHuecoVisible;
+        bool avisoSimulacroPropioActivo;
         Func<string, string> delegadoAyudaConversacion;
 
         public event Action AlCambiar;
@@ -323,14 +327,20 @@ namespace PortSemblant.Mercado
 
             if (!EsMundo1Activo())
             {
-                RestaurarAlSalir();
-                if (globos) globos.LimpiarTodo();
-                conversaciones.SilenciarTodo();
-                if (hallazgos) hallazgos.OcultarMuestraInmediato();
+                if (!limpiadoFueraDeMundo1)
+                {
+                    limpiadoFueraDeMundo1 = true;
+                    RestaurarAlSalir();
+                    if (globos) globos.LimpiarTodo();
+                    conversaciones.SilenciarTodo();
+                    if (hallazgos) hallazgos.OcultarMuestraInmediato();
+                }
                 return;
             }
+            limpiadoFueraDeMundo1 = false;
 
-            AplicarBloqueoEncuadreManual(true);
+            if (!camaraManualDesactivadaPorEste)
+                AplicarBloqueoEncuadreManual(true);
 
             int mascara = CalcularMascaraProgreso(out string personaSecoActual);
             if (mascara != ultimaMascaraProgreso || !string.Equals(personaSecoActual, ultimaPersonaSeco, StringComparison.Ordinal))
@@ -612,15 +622,15 @@ namespace PortSemblant.Mercado
             }
         }
 
-        static Transform BuscarAnclaVendedorDePuesto(PuestoMercadoJuego p)
+        Transform BuscarAnclaVendedorDePuesto(PuestoMercadoJuego p)
         {
-            if (p?.Signo)
-            {
-                HabitanteEnEscena hab = p.Signo.GetComponentInChildren<HabitanteEnEscena>(true);
-                if (hab) return hab.transform;
-                return p.Signo.transform;
-            }
-            return null;
+            if (p == null || !p.Signo) return null;
+            if (anclasVendedorPorPuesto.TryGetValue(p.IdSigno, out Transform cache) && cache)
+                return cache;
+            HabitanteEnEscena hab = p.Signo.GetComponentInChildren<HabitanteEnEscena>(true);
+            Transform res = hab ? hab.transform : p.Signo.transform;
+            anclasVendedorPorPuesto[p.IdSigno] = res;
+            return res;
         }
 
         void ActualizarAyudaGlobal(float dt)
@@ -834,6 +844,7 @@ namespace PortSemblant.Mercado
         {
             puestos.Clear();
             puestosPorId.Clear();
+            anclasVendedorPorPuesto.Clear();
 
             string[] ids = { "umbral-cestas", "frito", "hielo", "vivo", "seco", "toldos" };
             for (int i = 0; i < ids.Length; i++)
@@ -1711,6 +1722,17 @@ namespace PortSemblant.Mercado
         {
             if (!silueta) return;
 
+            if (!silueta.Activa)
+            {
+                if (avisoSimulacroPropioActivo && gestor && gestor.AvisoSimulacro &&
+                    (!camaraCompuesta || !camaraCompuesta.EstaEncuadrando))
+                {
+                    gestor.AvisoSimulacro.Valor = 0f;
+                    avisoSimulacroPropioActivo = false;
+                }
+                return;
+            }
+
             bufferObjetivosSilueta.Clear();
             for (int i = 0; i < puestos.Count; i++)
                 if (puestos[i].EsPuestoPrincipal)
@@ -1763,6 +1785,7 @@ namespace PortSemblant.Mercado
             {
                 siluetaDespierta = false;
                 if (gestor && gestor.AvisoSimulacro) gestor.AvisoSimulacro.Valor = 0f;
+                avisoSimulacroPropioActivo = false;
             }
 
             if (gestor && gestor.AvisoSimulacro && (!camaraCompuesta || !camaraCompuesta.EstaEncuadrando))
@@ -1776,10 +1799,12 @@ namespace PortSemblant.Mercado
                     else if (silueta.Estado == EstadoSilueta.RecogiendoHojas)
                         cercania *= 0.25f;
                     gestor.AvisoSimulacro.Valor = cercania;
+                    avisoSimulacroPropioActivo = true;
                 }
-                else
+                else if (avisoSimulacroPropioActivo)
                 {
                     gestor.AvisoSimulacro.Valor = 0f;
+                    avisoSimulacroPropioActivo = false;
                 }
             }
         }
@@ -1996,13 +2021,16 @@ namespace PortSemblant.Mercado
         {
             if (!figura || dibujoLlevado == null)
             {
+                if (!algunHuecoVisible) return;
                 for (int i = 0; i < puestos.Count; i++)
                     puestos[i]?.OcultarHueco();
+                algunHuecoVisible = false;
                 return;
             }
 
             Vector3 posFig = figura.transform.position;
             Texture2D texLlevado = DibujoSueltoMercado.ObtenerTexturaIcono(dibujoLlevado.Definicion.icono);
+            bool algunoVisible = false;
 
             for (int i = 0; i < puestos.Count; i++)
             {
@@ -2018,12 +2046,14 @@ namespace PortSemblant.Mercado
                 {
                     float fuerza = dist <= AlcanceColgar ? 0.96f : Mathf.Lerp(0.85f, 0.35f, (dist - AlcanceColgar) / (AlcanceVistaHueco - AlcanceColgar));
                     p.ActualizarHueco(true, texLlevado, fuerza, contenedorHuecos);
+                    algunoVisible = true;
                 }
                 else
                 {
                     p.OcultarHueco();
                 }
             }
+            algunHuecoVisible = algunoVisible;
         }
 
         void ActualizarDibujos(float dt)

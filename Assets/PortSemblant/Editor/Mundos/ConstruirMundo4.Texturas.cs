@@ -158,8 +158,16 @@ namespace PortSemblant.Edicion.Mundos
                 GenerarNombrePintado(640, 256, es ? "PRODUCTO DE FRANCIA" : "PRODUCT OF FRANCE", 53, bordeDoble: true), esSrgb: false);
         }
 
-        static void GuardarTexturaPintada(string nombre, Texture2D tex) =>
-            GuardarPngImportado(CarpetaTexturas + nombre + ".png", tex, esSrgb: false);
+        static void GuardarTexturaPintada(string nombre, Texture2D tex)
+        {
+            string ruta = CarpetaTexturas + nombre + ".png";
+            if (File.Exists(ruta))
+            {
+                UnityEngine.Object.DestroyImmediate(tex);
+                return;
+            }
+            GuardarPngImportado(ruta, tex, esSrgb: false);
+        }
 
         static void GuardarPngImportado(string ruta, Texture2D tex, bool esSrgb)
         {
@@ -176,7 +184,7 @@ namespace PortSemblant.Edicion.Mundos
             imp.filterMode = FilterMode.Trilinear;
             imp.anisoLevel = 4;
             imp.wrapMode = TextureWrapMode.Clamp;
-            imp.textureCompression = TextureImporterCompression.Uncompressed;
+            imp.textureCompression = TextureImporterCompression.CompressedHQ;
             imp.SaveAndReimport();
         }
 
@@ -186,11 +194,9 @@ namespace PortSemblant.Edicion.Mundos
             Shader s = Shader.Find(ShaderImpresoTexturaMundo4);
             if (!s) throw new InvalidOperationException("Falta el shader " + ShaderImpresoTexturaMundo4);
             var mat = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!mat)
-            {
-                mat = new Material(s);
-                AssetDatabase.CreateAsset(mat, ruta);
-            }
+            if (mat) return mat;
+            mat = new Material(s);
+            AssetDatabase.CreateAsset(mat, ruta);
             mat.shader = s;
             mat.SetTexture("_MainTex", MaterialesBase.TexturaLamina(lamina));
             mat.SetFloat("_Cede", 0f);
@@ -211,11 +217,9 @@ namespace PortSemblant.Edicion.Mundos
             Shader s = Shader.Find(ShaderPintadoTexturaMundo4);
             if (!s) throw new InvalidOperationException("Falta el shader " + ShaderPintadoTexturaMundo4);
             var mat = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!mat)
-            {
-                mat = new Material(s);
-                AssetDatabase.CreateAsset(mat, ruta);
-            }
+            if (mat) return mat;
+            mat = new Material(s);
+            AssetDatabase.CreateAsset(mat, ruta);
             mat.shader = s;
             mat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(CarpetaTexturas + nombreTex + ".png"));
             mat.SetFloat("_ValorFondo", valFondo);

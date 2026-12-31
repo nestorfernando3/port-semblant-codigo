@@ -131,6 +131,8 @@ namespace PortSemblant.Continuidad
                 AlCambiarEstado?.Invoke(anterior, nuevoEstado);
         }
 
+        bool tironAplicado;
+
         /// <summary>
         /// Tensa y afloja el nudo con sus dos puntas desiguales durante uno o dos tirones cortos,
         /// desplazando también <see cref="PuntoNudo"/> para conservar el contacto real del pulgar.
@@ -138,7 +140,11 @@ namespace PortSemblant.Continuidad
         public void AplicarTiron(float tension)
         {
             GuardarBaseNudo();
-            tensionActual = Mathf.Clamp01(tension);
+            float nueva = Mathf.Clamp01(tension);
+            if (tironAplicado && Mathf.Abs(nueva - tensionActual) < 0.0002f)
+                return;
+            tironAplicado = true;
+            tensionActual = nueva;
 
             // Tirón corto hacia fuera-delante-arriba, en la dirección natural de apretar el lazo.
             Vector3 despLocal = new Vector3(-0.018f, 0.010f, 0.015f) * tensionActual;

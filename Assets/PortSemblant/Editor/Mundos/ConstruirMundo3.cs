@@ -76,6 +76,7 @@ namespace PortSemblant.Edicion.Mundos
         {
             PrepararModelosMundo3();
             ConstruirPersonajesMundo3.Ejecutar();
+            OptimizadorEscenas46.OptimizarPrefabsDePersonajes("Assets/PortSemblant/Personajes/Mundo3");
             var datos = ConstruirDatos();
 
             Scene escena = MaterialesBase.NuevaEscena();

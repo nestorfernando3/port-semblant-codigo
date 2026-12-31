@@ -130,6 +130,8 @@ namespace PortSemblant.Juego
             return false;
         }
 
+        float siguienteBusquedaMenu;
+
         void ConectarGestor()
         {
             if (!gestor) gestor = FindAnyObjectByType<GestorDeMundo>();
@@ -142,7 +144,12 @@ namespace PortSemblant.Juego
                 gestorConectado = true;
             }
 
-            MenuDePartida menuActual = gestor && gestor.Menu ? gestor.Menu : FindAnyObjectByType<MenuDePartida>();
+            MenuDePartida menuActual = gestor && gestor.Menu ? gestor.Menu : menuConectado;
+            if (!menuActual && Time.unscaledTime >= siguienteBusquedaMenu)
+            {
+                siguienteBusquedaMenu = Time.unscaledTime + 0.5f;
+                menuActual = FindAnyObjectByType<MenuDePartida>();
+            }
             if (menuActual && menuActual != menuConectado)
             {
                 if (menuConectado) menuConectado.AlCambiarPantalla -= AlCambiarPantallaMenu;

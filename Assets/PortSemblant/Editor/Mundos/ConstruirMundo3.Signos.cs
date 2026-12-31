@@ -112,6 +112,7 @@ namespace PortSemblant.Edicion.Mundos
             }, 0.052f, 0.026f, matAcrilicoTinta);
             AnadirTrazoPincel(rehecho, "DibBrilloPanoA", new[] { new Vector2(0.50f, -0.14f), new Vector2(0.82f, 0.14f), new Vector2(1.12f, 0.30f) }, 0.062f, 0.028f, matAcrilico3);
             AnadirTrazoPincel(rehecho, "DibBrilloPanoB", new[] { new Vector2(0.58f, -0.34f), new Vector2(0.90f, -0.12f), new Vector2(1.16f, 0.04f) }, 0.046f, 0.028f, matAcrilico3);
+            DesactivarSombrasProyectadas(rehecho);
 
             // Solo OriginalGrande cede al color; OriginalRecorte permanece siempre activo dentro de imagenOriginal.
             ZonaDeColor zona = MaterialesBase.Zona(u, "umbral-escaparate", new Vector3(0.2f, 1.4f, 0.6f), 4.6f,
@@ -213,6 +214,7 @@ namespace PortSemblant.Edicion.Mundos
                 MaterialesBase.Pieza(PrimitiveType.Sphere, "Grano_" + k, hGrano,
                     new Vector3(-0.14f + k * 0.10f, 0.04f, (k % 2 == 0 ? -0.06f : 0.07f)),
                     new Vector3(0.11f, 0.07f, 0.09f), materialesM3["madera_oscura"], false);
+            DesactivarSombrasProyectadas(hGrano);
 
             Transform hMolino = InstanciarModelo3("Pasaje_Molino_Cafe", d, new Vector3(1.38f, 0.98f, 0.04f), -22f, "Huella: Molino de café", conColision: false, proyectarSombra: false);
             hMolino.gameObject.SetActive(false);
@@ -294,6 +296,7 @@ namespace PortSemblant.Edicion.Mundos
             }, 0.060f, 0.024f, matAcrilico0);
             AnadirTrazoPincel(rehecho, "DibSacoCuello", new[] { new Vector2(0.88f, 0.22f), new Vector2(1.08f, 0.36f), new Vector2(1.30f, 0.22f) }, 0.052f, 0.026f, matAcrilicoTinta);
             AnadirTrazoPincel(rehecho, "DibOndaLavado", new[] { new Vector2(-1.58f, -0.34f), new Vector2(-1.30f, -0.22f), new Vector2(-1.02f, -0.36f), new Vector2(-0.74f, -0.24f) }, 0.044f, 0.028f, matAcrilico3);
+            DesactivarSombrasProyectadas(rehecho);
 
             ZonaDeColor zona = MaterialesBase.Zona(d, "taza-exotique", new Vector3(0.0f, 1.4f, 0.4f), 4.6f,
                 rehecho.gameObject, MaterialesBase.ImpresosDe(origGrande), PaletaTaza);
@@ -443,7 +446,7 @@ namespace PortSemblant.Edicion.Mundos
 
             // Cesta tejida clara movible de la vendedora (objeto más claro dentro del marco) y cajón soporte dentro del rectángulo.
             (Transform cestaMovible, Transform puntoAgarreAsa, Transform puntoAgarreAsaI) = ConstruirCestaMoviblePostal(
-                k, new Vector3(compactoRegreso ? 2.45f : 3.35f, 0f, compactoRegreso ? 0.52f : 0.58f), m);
+                k, new Vector3(compactoRegreso ? 2.45f : 3.35f, 0f, compactoRegreso ? 0.52f : 0.58f), m, compactoRegreso, "Principal");
 
             Transform cajonCesta = ConstruirCajonCestaPostal(k, new Vector3(0.88f, 0f, 0.70f));
 
@@ -530,7 +533,7 @@ namespace PortSemblant.Edicion.Mundos
                 if (r) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        static (Transform cesta, Transform puntoAsaD, Transform puntoAsaI) ConstruirCestaMoviblePostal(Transform k, Vector3 posLocal, MaterialesBase m)
+        static (Transform cesta, Transform puntoAsaD, Transform puntoAsaI) ConstruirCestaMoviblePostal(Transform k, Vector3 posLocal, MaterialesBase m, bool compactoRegreso = false, string sufijoLote = "Principal")
         {
             Transform cesta = MaterialesBase.Contenedor("CestaMoviblePostal", k);
             cesta.localPosition = posLocal;
@@ -550,14 +553,21 @@ namespace PortSemblant.Edicion.Mundos
             MaterialesBase.Pieza(PrimitiveType.Cylinder, "CestaAroMedio", cesta, new Vector3(0f, 0.30f, 0f), new Vector3(0.74f, 0.032f, 0.60f), mimbreTrama, false);
             MaterialesBase.Pieza(PrimitiveType.Cylinder, "CestaBorde", cesta, new Vector3(0f, 0.52f, 0f), new Vector3(0.78f, 0.052f, 0.64f), mimbreClaro, false);
 
+            Transform costillas = MaterialesBase.Contenedor("CostillasMimbre", cesta);
             for (int i = 0; i < 10; i++)
             {
                 float ang = i * Mathf.PI * 0.20f;
                 float rx = Mathf.Cos(ang) * 0.35f;
                 float rz = Mathf.Sin(ang) * 0.28f;
-                MaterialesBase.Caja("CostillaMimbre_" + i, cesta, rx, 0.31f, rz, 0.028f, 0.44f, 0.028f, mimbreTrama, false)
+                MaterialesBase.Caja("CostillaMimbre_" + i, costillas, rx, 0.31f, rz, 0.028f, 0.44f, 0.028f, mimbreTrama, false)
                     .localRotation = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);
             }
+            DesactivarSombrasProyectadas(costillas);
+            OptimizadorEscenas46.CombinarPorZonas(
+                compactoRegreso ? "Regreso" : "Pasaje",
+                (compactoRegreso ? "CostillasCestaReg_" : "CostillasCestaM3_") + sufijoLote,
+                costillas, costillas.GetComponentsInChildren<MeshFilter>(false),
+                _ => "C", contenedorLotes: costillas, limpiarSobrantes: true);
 
             // Mercancía luminosa asomando claramente sobre el borde superior de la cesta.
             MaterialesBase.Caja("PanoCesta", cesta, -0.14f, 0.58f, 0.06f, 0.34f, 0.16f, 0.28f, panoClaro, false)
@@ -993,13 +1003,9 @@ namespace PortSemblant.Edicion.Mundos
             Directory.CreateDirectory(CarpetaMallas3);
             string ruta = CarpetaMallas3 + nombre + ".asset";
             var previa = AssetDatabase.LoadAssetAtPath<Mesh>(ruta);
-            if (!previa)
-            {
-                AssetDatabase.CreateAsset(malla, ruta);
-                return malla;
-            }
-            EditorUtility.CopySerialized(malla, previa);
-            return previa;
+            if (previa) return previa;
+            AssetDatabase.CreateAsset(malla, ruta);
+            return malla;
         }
 
         static (Transform raizCam, Transform cabeza, Transform puntoApoyo) ConstruirCamaraInclinablePostal(
@@ -1355,7 +1361,7 @@ namespace PortSemblant.Edicion.Mundos
                     MaterialesBase.Caja($"PataTabNina_{sx}_{sz}", taburete, sx, 0.21f, sz, 0.045f, 0.42f, 0.045f, maderaOsc, false);
 
             // Cesta pequeña gemela junto a sus rodillas (muestra que cargaba la cesta con la vendedora).
-            (Transform cestaPeq, _, _) = ConstruirCestaMoviblePostal(grupoNina, new Vector3(-0.42f, 0f, 0.14f), m);
+            (Transform cestaPeq, _, _) = ConstruirCestaMoviblePostal(grupoNina, new Vector3(-0.42f, 0f, 0.14f), m, false, "Nina");
             cestaPeq.name = "CestaPequenaNina";
             cestaPeq.localScale = Vector3.one * 0.62f;
             cestaPeq.localRotation = Quaternion.Euler(0f, 16f, 0f);
@@ -1414,7 +1420,7 @@ namespace PortSemblant.Edicion.Mundos
                     else nuevos[i] = matPrenda;
                 }
                 smr.sharedMaterials = nuevos;
-                smr.updateWhenOffscreen = true;
+                OptimizadorEscenas46.OptimizarSkinnedPersonaje(smr);
             }
 
             // Aplica pose sentada saludando con IK de mano derecha en alto desde el editor.
@@ -1754,13 +1760,9 @@ namespace PortSemblant.Edicion.Mundos
             Directory.CreateDirectory(CarpetaMallas3);
             string ruta = CarpetaMallas3 + nombre + ".asset";
             var previa = AssetDatabase.LoadAssetAtPath<Mesh>(ruta);
-            if (!previa)
-            {
-                AssetDatabase.CreateAsset(malla, ruta);
-                return malla;
-            }
-            EditorUtility.CopySerialized(malla, previa);
-            return previa;
+            if (previa) return previa;
+            AssetDatabase.CreateAsset(malla, ruta);
+            return malla;
         }
 
         static (Transform sopFormas, Transform sopAbs) CrearSoportes3(Transform padre, Vector3 posFormas, Vector3 tamReserva)

@@ -115,7 +115,7 @@ namespace PortSemblant.Edicion.Mundos
                 mat.SetFloat("_Brillo", 1.48f);
             });
 
-            MaterialesBase.Caja("MarHorizonte", vista, 0f, -0.55f, 320f, 2600f, 1.1f, 1500f, matMarBalcon, colision: false);
+            OptimizadorEscenas46.ApagarSombraEn(MaterialesBase.Caja("MarHorizonte", vista, 0f, -0.55f, 320f, 2600f, 1.1f, 1500f, matMarBalcon, colision: false));
 
             // Punto 3: costa baja y difuminada unida por detrás de los pies y de la cabeza hasta los bordes del cuadro.
             Mesh mallaCostaFondo = AsegurarMallaCostaFondo();
@@ -140,12 +140,15 @@ namespace PortSemblant.Edicion.Mundos
 
             // Muelle y espigones portuarios proyectándose desde la palma hacia el agua abierta (repite el gesto de la mano).
             Material maderaMuelle = FabricaDeModelos.MaterialModelo("Modelo_Madera_Oscura") ?? m.Oscuro;
-            Transform muelleCentro = MaterialesBase.Caja("MuelleManoCentral", vista, -52.5f, 0.44f, -64.2f, 23.0f, 0.72f, 2.1f, maderaMuelle, false);
+            Transform espigones = MaterialesBase.Contenedor("EspigonesMano", vista);
+            Transform muelleCentro = MaterialesBase.Caja("MuelleManoCentral", espigones, -52.5f, 0.44f, -64.2f, 23.0f, 0.72f, 2.1f, maderaMuelle, false);
             muelleCentro.localRotation = Quaternion.Euler(0f, -12f, 0f);
-            Transform espigonA = MaterialesBase.Caja("EspigonManoNorte", vista, -50.2f, 0.40f, -58.4f, 17.5f, 0.64f, 1.6f, maderaMuelle, false);
+            Transform espigonA = MaterialesBase.Caja("EspigonManoNorte", espigones, -50.2f, 0.40f, -58.4f, 17.5f, 0.64f, 1.6f, maderaMuelle, false);
             espigonA.localRotation = Quaternion.Euler(0f, -28f, 0f);
-            Transform espigonB = MaterialesBase.Caja("EspigonManoSur", vista, -48.0f, 0.38f, -69.0f, 15.5f, 0.60f, 1.5f, maderaMuelle, false);
+            Transform espigonB = MaterialesBase.Caja("EspigonManoSur", espigones, -48.0f, 0.38f, -69.0f, 15.5f, 0.60f, 1.5f, maderaMuelle, false);
             espigonB.localRotation = Quaternion.Euler(0f, 6f, 0f);
+            OptimizadorEscenas46.ApagarSombraEn(espigones);
+            OptimizadorEscenas46.CombinarPorZonas("CiudadAlta", "EspigonesManoM4", espigones, espigones.GetComponentsInChildren<MeshFilter>(false), _ => "E", contenedorLotes: espigones, limpiarSobrantes: true);
 
             // 2. Mundo 2 (Almacenes): naves portuarias y grúas integradas en la terraza alta de la cadera.
             float yM2 = AlturaCuerpoTendido(-22f, -1f);
@@ -1375,11 +1378,9 @@ namespace PortSemblant.Edicion.Mundos
             if (!sh) throw new InvalidOperationException("No se encontró el shader: " + nombreShader);
             string ruta = CarpetaMateriales + nombre + ".mat";
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!mat)
-            {
-                mat = new Material(sh);
-                AssetDatabase.CreateAsset(mat, ruta);
-            }
+            if (mat) return mat;
+            mat = new Material(sh);
+            AssetDatabase.CreateAsset(mat, ruta);
             mat.shader = sh;
             configurar?.Invoke(mat);
             EditorUtility.SetDirty(mat);

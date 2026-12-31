@@ -31,6 +31,9 @@ namespace PortSemblant.Mercado
         Vector3[] posBaseFlotantes;
         Quaternion[] rotBaseFlotantes;
         Quaternion[] rotBaseGirasoles;
+        Camera camCache;
+        static readonly Vector3 CentroMercadoRef = new(0f, 1.5f, 22f);
+        const float DistanciaDormirRecovecosCuad = 52f * 52f;
 
         public int TotalElementosAnimados =>
             (telasAlViento?.Length ?? 0) +
@@ -81,7 +84,10 @@ namespace PortSemblant.Mercado
 
         void Update()
         {
-            if (OpcionesDelJuego.ReducirMovimiento) return;
+            if (OpcionesDelJuego.ReducirMovimiento || Time.timeScale <= 0.001f) return;
+            if (!camCache || !camCache.isActiveAndEnabled) camCache = Camera.main;
+            if (camCache && (camCache.transform.position - CentroMercadoRef).sqrMagnitude > DistanciaDormirRecovecosCuad)
+                return;
             float t = Time.time;
 
             for (int i = 0; i < telasAlViento.Length; i++)

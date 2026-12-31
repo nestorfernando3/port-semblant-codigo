@@ -38,6 +38,7 @@ namespace PortSemblant.Mercado
         {
             dibujo = GetComponent<DibujoSueltoMercado>();
             BuscarPapel();
+            enabled = false;
         }
 
         void BuscarPapel()
@@ -58,6 +59,7 @@ namespace PortSemblant.Mercado
             semillaGiro = Mathf.Abs(hastaSuelo.x * 7.3f + hastaSuelo.z * 3.1f);
             tiempoCaida = OpcionesDelJuego.ReducirMovimiento ? DuracionCaida : 0f;
             activa = true;
+            enabled = true;
 
             AplicarTransform(tiempoCaida / DuracionCaida);
         }
@@ -65,6 +67,7 @@ namespace PortSemblant.Mercado
         public void Detener()
         {
             activa = false;
+            enabled = false;
             RestaurarPapelLocal();
         }
 
@@ -78,8 +81,6 @@ namespace PortSemblant.Mercado
         }
 
         void Update() => ActualizarCaida(avanzarTiempo: true);
-
-        void LateUpdate() => ActualizarCaida(avanzarTiempo: false);
 
         void ActualizarCaida(bool avanzarTiempo)
         {
